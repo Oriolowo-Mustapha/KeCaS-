@@ -1,0 +1,484 @@
+import { API_BASE, apiFetch, type ApiResult } from "./client-api";
+import { parsePublicRoutes } from "./public-routes";
+import { reportTableSchema, type ReportTable, type Route } from "./schemas";
+
+export interface UserSession {
+  id: string;
+  fullName: string;
+  email: string;
+  roles: string[];
+  permissions: string[];
+}
+
+export interface Paged<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface BookingItem {
+  id: string;
+  bookingCode: string;
+  passengerId: string;
+  tripId: string;
+  pickupStopId: string | null;
+  dropoffStopId: string | null;
+  partySize: number;
+  status: string;
+  rideCode: string | null;
+  decisionReason: string | null;
+  createdAtUtc: string;
+}
+
+export interface TripItem {
+  id: string;
+  tripCode: string;
+  routeId: string;
+  routeCode: string;
+  vehicleId: string | null;
+  vehicleCode: string | null;
+  driverId: string | null;
+  source: string;
+  status: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  cancelReason: string | null;
+}
+
+export interface ShiftItem {
+  id: string;
+  driverId: string;
+  vehicleId: string;
+  rankStopId: string | null;
+  rankStopCode: string | null;
+  startedAtUtc: string;
+  endedAtUtc: string | null;
+  closedBy: string | null;
+}
+
+export interface VehicleItem {
+  id: string;
+  code: string;
+  plateNumber: string;
+  category: string;
+  capacity: number;
+  status: string;
+  statusChangedAt: string;
+  operatorId: string;
+}
+
+export interface DriverItem {
+  id: string;
+  userId: string | null;
+  operatorId: string;
+  licenceMasked: string;
+  licenceExpiry: string;
+  status: string;
+}
+
+export interface ZoneItem {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface StopItem {
+  id: string;
+  code: string;
+  name: string;
+  zoneId: string;
+  zoneCode: string;
+  isRank: boolean;
+}
+
+export interface RouteAdminItem {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  description: string | null;
+  isActive: boolean;
+  stops: { stopCode: string; stopName: string; seq: number; minsFromStart: number }[];
+}
+
+export interface FareAdminItem {
+  id: string;
+  scope: string;
+  routeId: string | null;
+  routeCode: string | null;
+  category: string | null;
+  fromZoneId: string | null;
+  fromZoneCode: string | null;
+  toZoneId: string | null;
+  toZoneCode: string | null;
+  amountKobo: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: string;
+  proposedBy: string;
+  approvedBy: string | null;
+  approvedAtUtc: string | null;
+}
+
+export interface NoticeAdminItem {
+  id: string;
+  title: string;
+  body: string;
+  audience: string;
+  category: string;
+  publishAtUtc: string;
+  expiresAtUtc: string | null;
+  status: string;
+  createdAtUtc: string;
+}
+
+export interface FeedbackItem {
+  id: string;
+  tripId: string | null;
+  kind: string;
+  message: string;
+  rating: number | null;
+  contact: string | null;
+  status: string;
+  createdAtUtc: string;
+}
+
+export interface PaymentItem {
+  id: string;
+  bookingId: string | null;
+  tripId: string | null;
+  amountKobo: number;
+  method: string;
+  status: string;
+  reference: string | null;
+  recordedAtUtc: string;
+}
+
+export interface AuditEventItem {
+  id: string;
+  actorId: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  before: string | null;
+  after: string | null;
+  occurredAtUtc: string;
+}
+
+export interface UserItem {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  status: string;
+  roles: string[];
+  lastLoginAt: string | null;
+}
+
+export interface AvailabilityResponse {
+  asOfUtc: string;
+  items: { value: string; count: number }[];
+  total: number;
+}
+
+// ── Auth ──
+export const register = (body: {
+  fullName: string;
+  email: string;
+  password: string;
+  phone?: string | null;
+}) =>
+  apiFetch<UserSession>("/api/v1/auth/register", {
+    method: "POST",
+    body,
+    skipCsrf: true,
+  });
+
+export const login = (email: string, password: string) =>
+  apiFetch<UserSession>("/api/v1/auth/login", {
+    method: "POST",
+    body: { email, password },
+    skipCsrf: true,
+  });
+
+export const logout = () =>
+  apiFetch<void>("/api/v1/auth/logout", { method: "POST" });
+
+export const getMe = () => apiFetch<UserSession>("/api/v1/auth/me");
+
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  apiFetch<void>("/api/v1/auth/change-password", {
+    method: "POST",
+    body: { currentPassword, newPassword },
+  });
+
+// ── Public ──
+export async function getPublicRoutes(): Promise<ApiResult<Route[]>> {
+  const response = await apiFetch<unknown>("/api/v1/public/routes");
+  if (!response.ok) return response;
+
+  const routes = parsePublicRoutes(response.data);
+  if (routes === null) {
+    return {
+      ok: false,
+      status: 502,
+      message: "Published routes could not be loaded.",
+    };
+  }
+
+  return { ok: true, data: routes };
+}
+
+export const getAvailability = () =>
+  apiFetch<AvailabilityResponse>("/api/v1/public/availability");
+
+// ── Bookings ──
+export const createBooking = (body: {
+  tripId: string;
+  pickupStopId?: string | null;
+  dropoffStopId?: string | null;
+  partySize: number;
+}) =>
+  apiFetch<{ bookingId: string; bookingCode: string }>("/api/v1/bookings", {
+    method: "POST",
+    body,
+  });
+
+export const listMyBookings = (page = 1, pageSize = 20, status?: string) =>
+  apiFetch<Paged<BookingItem>>(
+    `/api/v1/bookings/mine?page=${page}&pageSize=${pageSize}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+  );
+
+export const listBookings = (page = 1, pageSize = 20, status?: string) =>
+  apiFetch<Paged<BookingItem>>(
+    `/api/v1/bookings?page=${page}&pageSize=${pageSize}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+  );
+
+export const confirmBooking = (id: string) =>
+  apiFetch<{ rideCode: string }>(`/api/v1/bookings/${id}/confirm`, { method: "POST" });
+
+export const rejectBooking = (id: string, reason?: string) =>
+  apiFetch<void>(`/api/v1/bookings/${id}/reject`, {
+    method: "POST",
+    body: { reason: reason || null },
+  });
+
+export const cancelBooking = (id: string) =>
+  apiFetch<void>(`/api/v1/bookings/${id}/cancel`, { method: "POST" });
+
+export const completeBooking = (id: string) =>
+  apiFetch<void>(`/api/v1/bookings/${id}/complete`, { method: "POST" });
+
+export const noShowBooking = (id: string, reason?: string) =>
+  apiFetch<void>(`/api/v1/bookings/${id}/no-show`, {
+    method: "POST",
+    body: { reason: reason || null },
+  });
+
+// ── Feedback ──
+export const submitFeedback = (body: {
+  tripId?: string | null;
+  kind: string;
+  message: string;
+  rating?: number | null;
+  contact?: string | null;
+}) =>
+  apiFetch<{ id: string }>("/api/v1/feedback", {
+    method: "POST",
+    body,
+  });
+
+export const listFeedback = (page = 1, pageSize = 20, status?: string) =>
+  apiFetch<Paged<FeedbackItem>>(
+    `/api/v1/feedback?page=${page}&pageSize=${pageSize}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+  );
+
+export const reviewFeedback = (id: string, target: "REVIEWED" | "RESOLVED") =>
+  apiFetch<void>(`/api/v1/feedback/${id}/review`, {
+    method: "POST",
+    body: { target },
+  });
+
+// ── Trips & Shifts ──
+export const listTrips = (page = 1, pageSize = 25, status?: string) =>
+  apiFetch<Paged<TripItem>>(
+    `/api/v1/trips?page=${page}&pageSize=${pageSize}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+  );
+
+export const listMyTrips = (page = 1, pageSize = 25, status?: string) =>
+  apiFetch<Paged<TripItem>>(
+    `/api/v1/trips/mine?page=${page}&pageSize=${pageSize}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+  );
+
+export const createTrip = (body: {
+  routeId: string;
+  vehicleId: string;
+  driverId: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  source: "SCHEDULED" | "LOGGED";
+}) => apiFetch<{ id: string }>("/api/v1/trips", { method: "POST", body });
+
+export const startTrip = (id: string) =>
+  apiFetch<void>(`/api/v1/trips/${id}/start`, { method: "POST" });
+
+export const completeTrip = (id: string) =>
+  apiFetch<void>(`/api/v1/trips/${id}/complete`, {
+    method: "POST",
+    body: { actualEndUtc: new Date().toISOString() },
+  });
+
+export const cancelTrip = (id: string, reason: string) =>
+  apiFetch<void>(`/api/v1/trips/${id}/cancel`, {
+    method: "POST",
+    body: { reason },
+  });
+
+export const listShifts = (page = 1, pageSize = 25, openOnly?: boolean) =>
+  apiFetch<Paged<ShiftItem>>(
+    `/api/v1/shifts?page=${page}&pageSize=${pageSize}${openOnly !== undefined ? `&openOnly=${openOnly}` : ""}`,
+  );
+
+export const checkInShift = (body: {
+  driverId?: string | null;
+  vehicleId: string;
+  rankStopId?: string | null;
+}) => apiFetch<{ id: string }>("/api/v1/shifts/check-in", { method: "POST", body });
+
+export const checkOutShift = (id: string) =>
+  apiFetch<void>(`/api/v1/shifts/${id}/check-out`, { method: "POST" });
+
+// ── Fleet & Network & Fares ──
+export const listVehicles = (page = 1, pageSize = 50) =>
+  apiFetch<Paged<VehicleItem>>(`/api/v1/vehicles?page=${page}&pageSize=${pageSize}`);
+
+export const changeVehicleStatus = (id: string, status: string, reason: string) =>
+  apiFetch<void>(`/api/v1/vehicles/${id}/status`, {
+    method: "POST",
+    body: { status, reason },
+  });
+
+export const listDrivers = (page = 1, pageSize = 50) =>
+  apiFetch<Paged<DriverItem>>(`/api/v1/drivers?page=${page}&pageSize=${pageSize}`);
+
+export const listZones = () =>
+  apiFetch<{ items: ZoneItem[]; total: number }>("/api/v1/zones");
+
+export const listStops = () =>
+  apiFetch<{ items: StopItem[]; total: number }>("/api/v1/stops");
+
+export const listRoutesAdmin = (page = 1, pageSize = 50) =>
+  apiFetch<Paged<RouteAdminItem>>(`/api/v1/routes?page=${page}&pageSize=${pageSize}`);
+
+export const listFaresAdmin = (page = 1, pageSize = 50) =>
+  apiFetch<Paged<FareAdminItem>>(`/api/v1/fares?page=${page}&pageSize=${pageSize}`);
+
+export const proposeFare = (body: {
+  scope: string;
+  routeId?: string | null;
+  category?: string | null;
+  fromZoneId?: string | null;
+  toZoneId?: string | null;
+  amountKobo: number;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+}) => apiFetch<{ id: string }>("/api/v1/fares", { method: "POST", body });
+
+export const submitFare = (id: string) =>
+  apiFetch<void>(`/api/v1/fares/${id}/submit`, { method: "POST" });
+
+export const approveFare = (id: string) =>
+  apiFetch<void>(`/api/v1/fares/${id}/approve`, { method: "POST" });
+
+export const rejectFare = (id: string) =>
+  apiFetch<void>(`/api/v1/fares/${id}/reject`, { method: "POST" });
+
+// ── Notices & Payments ──
+export const listNoticesAdmin = (page = 1, pageSize = 25) =>
+  apiFetch<Paged<NoticeAdminItem>>(`/api/v1/notices?page=${page}&pageSize=${pageSize}`);
+
+export const createNotice = (body: {
+  title: string;
+  body: string;
+  audience: string;
+  category: string;
+  publishAtUtc: string;
+  expiresAtUtc?: string | null;
+}) => apiFetch<{ id: string }>("/api/v1/notices", { method: "POST", body });
+
+export const publishNotice = (id: string) =>
+  apiFetch<void>(`/api/v1/notices/${id}/publish`, { method: "POST" });
+
+export const expireNotice = (id: string) =>
+  apiFetch<void>(`/api/v1/notices/${id}/expire`, { method: "POST" });
+
+export const listPayments = (page = 1, pageSize = 25) =>
+  apiFetch<Paged<PaymentItem>>(`/api/v1/payments?page=${page}&pageSize=${pageSize}`);
+
+export const recordPayment = (body: {
+  bookingId?: string | null;
+  tripId?: string | null;
+  amountKobo: number;
+  method: "CASH" | "TRANSFER" | "POS";
+  status: "RECORDED" | "VOIDED";
+  reference?: string | null;
+}) => apiFetch<{ id: string }>("/api/v1/payments", { method: "POST", body });
+
+// ── Reports, Audit & Users ──
+async function getReportTable(path: string): Promise<ApiResult<ReportTable>> {
+  const response = await apiFetch<unknown>(path);
+  if (!response.ok) return response;
+
+  const parsed = reportTableSchema.safeParse(response.data);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      status: 502,
+      message: "The report data could not be read.",
+    };
+  }
+
+  return { ok: true, data: parsed.data };
+}
+
+export const getTripsReport = () => getReportTable("/api/v1/reports/trips");
+export const getFleetReport = () => getReportTable("/api/v1/reports/fleet");
+export const getDriversReport = () => getReportTable("/api/v1/reports/drivers");
+export const reportCsvUrl = (kind: "trips" | "fleet" | "drivers" | "availability-history" | "fare-history") =>
+  `${API_BASE}/api/v1/reports/${kind}?format=csv`;
+
+export const listAuditEvents = (page = 1, pageSize = 25, entityType?: string) =>
+  apiFetch<Paged<AuditEventItem>>(
+    `/api/v1/audit-events?page=${page}&pageSize=${pageSize}${entityType ? `&entityType=${encodeURIComponent(entityType)}` : ""}`,
+  );
+
+export const listUsers = (page = 1, pageSize = 25) =>
+  apiFetch<Paged<UserItem>>(`/api/v1/users?page=${page}&pageSize=${pageSize}`);
+
+export const deactivateUser = (id: string) =>
+  apiFetch<void>(`/api/v1/users/${id}/deactivate`, { method: "POST" });
+
+export function hasPermission(user: UserSession | null, perm: string): boolean {
+  if (!user) return false;
+  return user.permissions.includes(perm);
+}
+
+export function formatNaira(kobo: number): string {
+  const naira = Math.round(kobo / 100);
+  return `₦${naira.toLocaleString("en-NG")}`;
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-NG", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export type { ApiResult };

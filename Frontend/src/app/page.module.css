@@ -1,0 +1,5 @@
+.main {
+  flex: 1 0 auto;
+  min-inline-size: 0;
+  background: var(--color-sand);
+}

@@ -1,0 +1,202 @@
+.section {
+  display: grid;
+  gap: 1.75rem;
+  padding: clamp(3rem, 7vw, 5.5rem) max(var(--page-gutter), calc((100vw - var(--content-max)) / 2));
+  background: var(--color-forest);
+  color: var(--color-sand-light);
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+
+.title {
+  color: var(--color-sand-light);
+  font-size: clamp(2rem, 3.5vw, 3.25rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+
+.intro {
+  max-inline-size: 55ch;
+  margin-block-start: 0.75rem;
+  color: #d3ddce;
+  font-size: 0.9375rem;
+}
+
+.boardLink {
+  min-block-size: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  color: #fff;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.boardLink:hover {
+  color: #e3c9f8;
+}
+
+.noticeList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.875rem;
+}
+
+.notice {
+  min-inline-size: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid #496754;
+  border-radius: var(--radius-card);
+  background: #204532;
+  color: var(--color-sand-light);
+  transition: border-color var(--t-hover) ease;
+}
+
+.notice:hover {
+  border-color: #93b09c;
+}
+
+.noticeMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #d3ddce;
+  font-size: 0.75rem;
+}
+
+.noticeDate {
+  font-family: var(--font-mono);
+}
+
+.category {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.75rem;
+  padding-inline: 0.55rem;
+  border: 1px solid #718777;
+  border-radius: 0.25rem;
+  color: #fff;
+  font-weight: 600;
+}
+
+.categoryPriority {
+  border-color: var(--color-electric);
+  background: var(--color-electric);
+}
+
+.noticeTitle {
+  margin-block-start: 1.125rem;
+  color: #fff;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.noticeBody {
+  margin-block-start: 0.625rem;
+  color: #e0e6dc;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+/* Structured Union Bulletin Status Board when offline or empty */
+.statusBoard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  padding: clamp(1.25rem, 2.5vw, 1.75rem);
+  border: 1px solid #496754;
+  border-radius: var(--radius-card);
+  background: var(--color-forest-deep);
+}
+
+.statusCopy {
+  display: grid;
+  gap: 0.5rem;
+  max-inline-size: 46ch;
+}
+
+.statusTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #d8b4f8;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.statusDot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-electric);
+}
+
+.statusCopy h3 {
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.statusCopy p {
+  color: #d3ddce;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.statusActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.statusActionPrimary,
+.statusActionSecondary {
+  min-block-size: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 1rem;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition:
+    background-color var(--t-hover) ease,
+    border-color var(--t-hover) ease;
+}
+
+.statusActionPrimary {
+  background: var(--color-sand-light);
+  color: var(--color-forest);
+}
+
+.statusActionPrimary:hover {
+  background: #fff;
+}
+
+.statusActionSecondary {
+  border: 1px solid #66806d;
+  color: var(--color-sand-light);
+}
+
+.statusActionSecondary:hover {
+  border-color: var(--color-sand-light);
+}
+
+@media (max-width: 40rem) {
+  .sectionHead {
+    align-items: start;
+  }
+}

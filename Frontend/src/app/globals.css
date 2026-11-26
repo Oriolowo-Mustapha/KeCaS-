@@ -1,0 +1,213 @@
+:root {
+  --color-forest: #173b2d;
+  --color-forest-deep: #102b21;
+  --color-sand: #efe6d2;
+  --color-sand-light: #f8f3e8;
+  --color-sand-raised: #e6dcc6;
+  --color-electric: #9b36e8;
+  --color-electric-ink: #6a218f;
+
+  --bg: var(--color-sand);
+  --surface: var(--color-sand-light);
+  --surface-2: var(--color-sand-raised);
+  --ink: var(--color-forest);
+  --muted: #59695e;
+  --accent: var(--color-electric);
+  --accent-ink: #ffffff;
+  --border: #c9c1ad;
+  --success: #24663d;
+  --warning: #805512;
+  --danger: #a13d32;
+
+  --font-display: var(--font-bricolage), var(--font-libre-franklin), Arial, sans-serif;
+  --font-text: var(--font-libre-franklin), Arial, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
+
+  --step-small: 0.8125rem;
+  --step-body: 1rem;
+  --step-lead: clamp(1.125rem, 1rem + 0.4vw, 1.375rem);
+  --step-head: clamp(1.75rem, 1.2rem + 2.4vw, 3rem);
+  --step-mega: clamp(3rem, 5vw, 5.25rem);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --page-gutter: clamp(1rem, 2.5vw, 2.25rem);
+  --section-gap: clamp(3rem, 6vw, 5.5rem);
+  --content-max: 90rem;
+
+  --radius-control: 0.375rem;
+  --radius-row: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-panel: 1rem;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-press: 140ms;
+  --t-hover: 160ms;
+  --t-ui: 200ms;
+  --t-flap: 280ms;
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-block-size: 100%;
+  scroll-behavior: smooth;
+  background: var(--bg);
+}
+
+body {
+  min-block-size: 100dvh;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+  color: var(--ink);
+  background: var(--bg);
+  font-family: var(--font-text);
+  font-size: var(--step-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+ul,
+ol {
+  padding: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  color: var(--ink);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+img,
+svg {
+  display: block;
+  max-inline-size: 100%;
+}
+
+::selection {
+  color: #fff;
+  background: var(--color-electric-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-electric-ink);
+  outline-offset: 3px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding-inline: 1.125rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-electric);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-size: var(--step-body);
+  font-weight: 600;
+  line-height: 1.2;
+  transition:
+    color var(--t-hover) ease,
+    background-color var(--t-hover) ease,
+    border-color var(--t-hover) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-electric-ink);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: clip;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

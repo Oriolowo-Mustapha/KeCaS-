@@ -1,0 +1,112 @@
+.board {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: var(--radius-control);
+}
+
+.boardForest {
+  border: 1px solid #597361;
+  background: var(--color-forest-deep);
+}
+
+.boardSand {
+  border: 1px solid #b8c2b4;
+  background: var(--color-sand-light);
+}
+
+.indicator {
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--color-electric);
+}
+
+.cells {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  perspective: 400px;
+}
+
+.cell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0.2rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform-origin: center center;
+  transition: transform 110ms var(--ease-out);
+}
+
+.cellSm {
+  inline-size: 1.05rem;
+  block-size: 1.45rem;
+  font-size: 0.75rem;
+}
+
+.cellMd {
+  inline-size: 1.5rem;
+  block-size: 2.05rem;
+  font-size: 1.125rem;
+}
+
+.toneForest {
+  background: #1a3f30;
+  color: var(--color-sand-light);
+}
+
+.toneSand {
+  background: var(--color-forest);
+  color: var(--color-sand-light);
+}
+
+.cellFlipping {
+  animation: flapTick 90ms var(--ease-out);
+}
+
+.char {
+  position: relative;
+  z-index: 1;
+}
+
+.seam {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: 1px;
+  background: rgba(16, 43, 33, 0.55);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.toneSand .seam {
+  background: rgba(248, 243, 232, 0.22);
+}
+
+@keyframes flapTick {
+  0% {
+    transform: rotateX(0deg);
+  }
+  50% {
+    transform: rotateX(-55deg);
+  }
+  100% {
+    transform: rotateX(0deg);
+  }
+}
+
+@media (max-width: 30rem) {
+  .cellMd {
+    inline-size: 1.25rem;
+    block-size: 1.75rem;
+    font-size: 0.9375rem;
+  }
+}

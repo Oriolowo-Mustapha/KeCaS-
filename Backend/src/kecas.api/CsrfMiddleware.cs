@@ -9,9 +9,9 @@ using System.Text;
 /// SameSite=Lax session cookie — a double-submit token. Every response
 /// carries a random "csrf" cookie (readable by the SPA so it can echo it),
 /// and every state-changing request under /api must send the same value in
-/// the X-CSRF-Token header. Login is exempt (there is no session yet) and
-/// rotates the token on success so each session gets its own value.
-/// Failure is 403 problem+json with code Csrf.Invalid (§6.1).
+/// the X-CSRF-Token header. Login and register are exempt (there is no
+/// session yet) and rotate the token on success so each session gets its own
+/// value. Failure is 403 problem+json with code Csrf.Invalid (§6.1).
 /// </summary>
 public sealed class CsrfMiddleware(RequestDelegate next)
 {
@@ -37,7 +37,8 @@ public sealed class CsrfMiddleware(RequestDelegate next)
             context.Request.Method,
             StringComparer.OrdinalIgnoreCase)
             && context.Request.Path.StartsWithSegments("/api")
-            && !context.Request.Path.StartsWithSegments("/api/v1/auth/login");
+            && !context.Request.Path.StartsWithSegments("/api/v1/auth/login")
+            && !context.Request.Path.StartsWithSegments("/api/v1/auth/register");
 
         if (requiresToken)
         {

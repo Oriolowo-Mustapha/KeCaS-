@@ -1,0 +1,512 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { AppShell } from "@/components/app/AppShell";
+import { RouteSequence } from "@/components/RouteSequence";
+import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
+import styles from "@/components/app/framed-sheet.module.css";
+import {
+  cancelBooking,
+  createBooking,
+  formatDateTime,
+  getAvailability,
+  getMe,
+  listMyBookings,
+  submitFeedback,
+  type AvailabilityResponse,
+  type BookingItem,
+  type UserSession,
+} from "@/lib/app-api";
+import type { Route } from "@/lib/schemas";
+
+interface Props {
+  routes: Route[];
+  initialRoute?: string;
+  initialSeats?: string;
+}
+
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case "CONFIRMED":
+    case "COMPLETED":
+      return `${styles.badge} ${styles.badgeOk}`;
+    case "REQUESTED":
+      return `${styles.badge} ${styles.badgeWarn}`;
+    case "REJECTED":
+    case "CANCELLED":
+    case "NO_SHOW":
+      return `${styles.badge} ${styles.badgeBad}`;
+    default:
+      return styles.badge;
+  }
+}
+
+export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
+  const [user, setUser] = useState<UserSession | null>(null);
+  const [authLoaded, setAuthLoaded] = useState(false);
+  const [tab, setTab] = useState<"book" | "mine" | "feedback">("book");
+
+  const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
+  const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
+  const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+
+  // Booking form state
+  const [routeCode, setRouteCode] = useState(
+    initialRoute && routes.some((r) => r.code === initialRoute)
+      ? initialRoute
+      : (routes[0]?.code ?? ""),
+  );
+  const [tripId, setTripId] = useState("");
+  const [partySize, setPartySize] = useState(
+    initialSeats && ["1", "2", "3"].includes(initialSeats) ? Number(initialSeats) : 1,
+  );
+  const [bookingMsg, setBookingMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [bookingBusy, setBookingBusy] = useState(false);
+
+  // Feedback form state
+  const [fbKind, setFbKind] = useState<"COMPLAINT" | "SUGGESTION" | "PRAISE">("SUGGESTION");
+  const [fbRating, setFbRating] = useState<string>("5");
+  const [fbMessage, setFbMessage] = useState("");
+  const [fbContact, setFbContact] = useState("");
+  const [fbMsg, setFbMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [fbBusy, setFbBusy] = useState(false);
+
+  async function loadBookings() {
+    setLoadingBookings(true);
+    const res = await listMyBookings(1, 30);
+    setLoadingBookings(false);
+    if (res.ok) setBookings(res.data.items);
+  }
+
+  useEffect(() => {
+    getMe().then((res) => {
+      if (res.ok) {
+        setUser(res.data);
+        loadBookings();
+      }
+      setAuthLoaded(true);
+    });
+    getAvailability().then((res) => {
+      if (res.ok) setAvailability(res.data);
+      setAvailabilityLoaded(true);
+    });
+  }, []);
+
+  const selectedRoute = routes.find((r) => r.code === routeCode);
+
+  async function onCreateBooking(e: FormEvent) {
+    e.preventDefault();
+    setBookingMsg(null);
+    if (!tripId.trim()) {
+      setBookingMsg({ kind: "err", text: "Enter the scheduled trip ID from the rank." });
+      return;
+    }
+    setBookingBusy(true);
+    const res = await createBooking({
+      tripId: tripId.trim(),
+      partySize,
+    });
+    setBookingBusy(false);
+
+    if (!res.ok) {
+      setBookingMsg({ kind: "err", text: res.message });
+      return;
+    }
+
+    setBookingMsg({
+      kind: "ok",
+      text: `Seat request ${res.data.bookingCode} opened. The rank will confirm when the vehicle fills.`,
+    });
+    setTripId("");
+    loadBookings();
+  }
+
+  async function onCancel(id: string) {
+    const res = await cancelBooking(id);
+    if (res.ok) {
+      loadBookings();
+    } else {
+      setBookingMsg({ kind: "err", text: res.message });
+    }
+  }
+
+  async function onSubmitFeedback(e: FormEvent) {
+    e.preventDefault();
+    setFbMsg(null);
+    setFbBusy(true);
+    const res = await submitFeedback({
+      kind: fbKind,
+      rating: fbRating ? Number(fbRating) : null,
+      message: fbMessage.trim(),
+      contact: fbContact.trim() || null,
+    });
+    setFbBusy(false);
+
+    if (!res.ok) {
+      setFbMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setFbMsg({ kind: "ok", text: "Feedback recorded. Thank you." });
+    setFbMessage("");
+    setFbContact("");
+  }
+
+  const isStaff = user?.roles.some((r) =>
+    ["ADMIN", "MANAGER", "OPERATOR", "DRIVER"].includes(r.toUpperCase()),
+  );
+
+  const nav = [
+    { href: "/book", label: "Passenger desk" },
+    ...(isStaff ? [{ href: "/app", label: "Operations app" }] : []),
+    { href: "/", label: "Public route board" },
+  ];
+
+  return (
+    <AppShell scopeLabel="Passenger" nav={nav} user={user}>
+      <div className={styles.pageHead}>
+        <div>
+          <h1 className={styles.pageTitle} id="passenger-desk-title">Seat requests &amp; feedback</h1>
+          <p className={styles.pageSub}>
+            Request seats on a scheduled run, check your ride code, or send a note to the union office.
+          </p>
+        </div>
+        {!user && authLoaded ? (
+          <div className={styles.btnRow}>
+            <Link
+              href={`/signup${routeCode ? `?route=${encodeURIComponent(routeCode)}&seats=${partySize}` : ""}`}
+              className={styles.btnSecondary}
+            >
+              Create account
+            </Link>
+            <Link
+              href={`/signin${routeCode ? `?route=${encodeURIComponent(routeCode)}&seats=${partySize}` : ""}`}
+              className={styles.btnPrimary}
+            >
+              Sign in to book
+            </Link>
+          </div>
+        ) : null}
+      </div>
+
+      <div className={styles.tabBar} role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "book"}
+          className={`${styles.tabBtn} ${tab === "book" ? styles.tabBtnActive : ""}`}
+          onClick={() => setTab("book")}
+        >
+          Request a seat
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "mine"}
+          className={`${styles.tabBtn} ${tab === "mine" ? styles.tabBtnActive : ""}`}
+          onClick={() => setTab("mine")}
+        >
+          My requests ({bookings.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "feedback"}
+          className={`${styles.tabBtn} ${tab === "feedback" ? styles.tabBtnActive : ""}`}
+          onClick={() => setTab("feedback")}
+        >
+          Send feedback
+        </button>
+      </div>
+
+      {tab === "book" ? (
+        <div className={styles.splitGrid}>
+          <div className={styles.card}>
+            <div className={styles.cardTitle}>Open a seat request</div>
+            {!user && authLoaded ? (
+              <div className={styles.signInPrompt}>
+                <p>Sign in or create a passenger account to place a seat request.</p>
+                <div className={styles.btnRow}>
+                  <Link
+                    href={`/signin?route=${encodeURIComponent(routeCode)}&seats=${partySize}`}
+                    className={styles.btnPrimary}
+                  >
+                    Sign in to continue
+                  </Link>
+                  <Link
+                    href={`/signup?route=${encodeURIComponent(routeCode)}&seats=${partySize}`}
+                    className={styles.btnSecondary}
+                  >
+                    Create account
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={onCreateBooking}>
+                {bookingMsg ? (
+                  <div
+                    className={`${styles.alert} ${bookingMsg.kind === "ok" ? styles.alertOk : styles.alertError}`}
+                  >
+                    {bookingMsg.text}
+                  </div>
+                ) : null}
+
+                <div className={styles.formGrid}>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="bk-route">
+                      Route context
+                    </label>
+                    <select
+                      id="bk-route"
+                      className={styles.select}
+                      value={routeCode}
+                      onChange={(e) => setRouteCode(e.target.value)}
+                      disabled={routes.length === 0}
+                    >
+                      {routes.length === 0 ? (
+                        <option value="">Routes not posted yet</option>
+                      ) : (
+                        routes.map((r) => (
+                          <option key={r.code} value={r.code}>
+                            {r.code} · {r.name}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <p className={styles.fieldHint}>The scheduled trip ID below identifies the run to request.</p>
+                  </div>
+
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="bk-seats">
+                      Seats
+                    </label>
+                    <select
+                      id="bk-seats"
+                      className={styles.select}
+                      value={partySize}
+                      onChange={(e) => setPartySize(Number(e.target.value))}
+                    >
+                      <option value={1}>1 seat</option>
+                      <option value={2}>2 seats</option>
+                      <option value={3}>3 seats</option>
+                    </select>
+                  </div>
+
+                  <div className={`${styles.field} ${styles.fieldFull}`}>
+                    <label className={styles.label} htmlFor="bk-trip">
+                      Scheduled trip ID from the rank
+                    </label>
+                    <input
+                      id="bk-trip"
+                      className={`${styles.input} ${styles.mono}`}
+                      placeholder="Trip ID provided at the rank"
+                      value={tripId}
+                      onChange={(e) => setTripId(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {selectedRoute ? (
+                  <div className={styles.bookingRoute}>
+                    <div className={styles.cardTitle}>Route sequence</div>
+                    <RouteSequence route={selectedRoute} orientation="horizontal" compact />
+                  </div>
+                ) : null}
+
+                <div className={styles.formActions}>
+                  <button
+                    type="submit"
+                    className={styles.btnPrimary}
+                    disabled={bookingBusy}
+                  >
+                    {bookingBusy ? "Requesting…" : "Request seat"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <aside>
+            <div className={styles.card}>
+              <div className={styles.cardTitle}>Vehicles on shift right now</div>
+              {availability && availability.items.length > 0 ? (
+                <div className={styles.tableWrap} role="region" aria-label="Vehicle availability" tabIndex={0}>
+                  <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th className={styles.num}>Available</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {availability.items.map((item) => (
+                      <tr key={item.value}>
+                        <td>{item.value}</td>
+                        <td className={styles.num}>{item.count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className={styles.empty}>
+                  {availabilityMessage(availabilityLoaded, availability)}
+                </p>
+              )}
+            </div>
+          </aside>
+        </div>
+      ) : null}
+
+      {tab === "mine" ? (
+        <div className={styles.card}>
+          <div className={styles.cardTitle}>
+            <span>My seat requests</span>
+            <button type="button" className={styles.btnSecondary} onClick={loadBookings}>
+              Refresh
+            </button>
+          </div>
+          {!user ? (
+            <div className={styles.empty}>Sign in to view your seat requests.</div>
+          ) : loadingBookings ? (
+            <div className={styles.empty}>Loading…</div>
+          ) : bookings.length === 0 ? (
+            <div className={styles.empty}>No seat requests yet.</div>
+          ) : (
+            <div className={styles.tableWrap} role="region" aria-label="My seat requests" tabIndex={0}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Booking</th>
+                    <th>Status</th>
+                    <th>Ride code</th>
+                    <th className={styles.num}>Seats</th>
+                    <th>Requested</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bookings.map((b) => (
+                    <tr key={b.id}>
+                      <td className={styles.mono}>{b.bookingCode}</td>
+                      <td>
+                        <span className={statusBadgeClass(b.status)}>{b.status}</span>
+                      </td>
+                      <td className={styles.mono}>{b.rideCode ?? "—"}</td>
+                      <td className={styles.num}>{b.partySize}</td>
+                      <td>{formatDateTime(b.createdAtUtc)}</td>
+                      <td>
+                        {canCancelBooking(b.status) ? (
+                          <button
+                            type="button"
+                            className={styles.btnDanger}
+                            onClick={() => onCancel(b.id)}
+                          >
+                            Cancel
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {tab === "feedback" ? (
+        <div className={`${styles.card} ${styles.feedbackCard}`}>
+          <div className={styles.cardTitle}>Send feedback to the union office</div>
+          <p className={`${styles.pageSub} ${styles.formIntro}`}>
+            Anonymous by default — add contact details only if you want a follow-up.
+          </p>
+
+          {fbMsg ? (
+            <div
+              className={`${styles.alert} ${fbMsg.kind === "ok" ? styles.alertOk : styles.alertError}`}
+            >
+              {fbMsg.text}
+            </div>
+          ) : null}
+
+          <form onSubmit={onSubmitFeedback}>
+            <div className={styles.formGrid}>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="fb-kind">
+                  Kind
+                </label>
+                <select
+                  id="fb-kind"
+                  className={styles.select}
+                  value={fbKind}
+                  onChange={(e) =>
+                    setFbKind(e.target.value as "COMPLAINT" | "SUGGESTION" | "PRAISE")
+                  }
+                >
+                  <option value="SUGGESTION">Suggestion</option>
+                  <option value="COMPLAINT">Complaint</option>
+                  <option value="PRAISE">Praise</option>
+                </select>
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="fb-rating">
+                  Rating (1–5)
+                </label>
+                <select
+                  id="fb-rating"
+                  className={styles.select}
+                  value={fbRating}
+                  onChange={(e) => setFbRating(e.target.value)}
+                >
+                  <option value="5">5 — Very good</option>
+                  <option value="4">4 — Good</option>
+                  <option value="3">3 — Fair</option>
+                  <option value="2">2 — Poor</option>
+                  <option value="1">1 — Unacceptable</option>
+                </select>
+              </div>
+
+              <div className={`${styles.field} ${styles.fieldFull}`}>
+                <label className={styles.label} htmlFor="fb-msg">
+                  Message
+                </label>
+                <textarea
+                  id="fb-msg"
+                  required
+                  className={styles.textarea}
+                  placeholder="Share what happened on the route or at the rank…"
+                  value={fbMessage}
+                  onChange={(e) => setFbMessage(e.target.value)}
+                />
+              </div>
+
+              <div className={`${styles.field} ${styles.fieldFull}`}>
+                <label className={styles.label} htmlFor="fb-contact">
+                  Optional contact (phone or email)
+                </label>
+                <input
+                  id="fb-contact"
+                  className={styles.input}
+                  placeholder="Leave blank to stay anonymous"
+                  value={fbContact}
+                  onChange={(e) => setFbContact(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className={styles.formActions}>
+              <button type="submit" className={styles.btnPrimary} disabled={fbBusy}>
+                {fbBusy ? "Sending…" : "Submit feedback"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+    </AppShell>
+  );
+}

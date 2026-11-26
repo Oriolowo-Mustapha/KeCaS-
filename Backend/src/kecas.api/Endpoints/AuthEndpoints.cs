@@ -5,12 +5,13 @@ using kecas.application.auth.ChangePassword;
 using kecas.application.auth.CurrentUser;
 using kecas.application.auth.Login;
 using kecas.application.auth.Logout;
+using kecas.application.auth.Register;
 using MediatR;
 
 /// <summary>
-/// FR-01 auth module: /auth/login, /auth/logout, /auth/me, /auth/change-password.
-/// The session travels in an httpOnly, SameSite=Lax cookie (§6.1); only its
-/// hash is stored in the database.
+/// FR-01 auth module: /auth/register, /auth/login, /auth/logout, /auth/me,
+/// /auth/change-password. The session travels in an httpOnly, SameSite=Lax
+/// cookie (§6.1); only its hash is stored in the database.
 /// </summary>
 public static class AuthEndpoints
 {
@@ -22,6 +23,40 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/api/v1/auth")
             .WithTags("Auth");
+
+        group.MapPost("/register", async (
+            RegisterRequest request,
+            ISender sender,
+            HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await sender.Send(
+                new RegisterCommand(request.FullName, request.Email, request.Password, request.Phone),
+                cancellationToken);
+            if (result.IsFailure)
+            {
+                return VehicleEndpoints.ErrorToProblem(result.Error);
+            }
+
+            var user = result.Value;
+            SetSessionCookies(http, user.Token);
+
+            return Results.Created($"/api/v1/users/{user.Id}", new
+            {
+                id = user.Id,
+                fullName = user.FullName,
+                email = user.Email,
+                roles = user.Roles,
+                permissions = user.Permissions,
+            });
+        })
+        .AllowAnonymous()
+        .RequireRateLimiting("auth-register")
+        .Produces(StatusCodes.Status201Created)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status409Conflict)
+        .Produces(StatusCodes.Status422UnprocessableEntity)
+        .Produces(StatusCodes.Status429TooManyRequests);
 
         group.MapPost("/login", async (
             LoginCommand command,
@@ -36,21 +71,7 @@ public static class AuthEndpoints
             }
 
             var user = result.Value;
-            http.Response.Cookies.Append(CookieName, user.Token, new CookieOptions
-            {
-                HttpOnly = true,
-                SameSite = SameSiteMode.Lax,
-                // Secure when served over HTTPS (Caddy in deployment); relaxed
-                // over plain HTTP so localhost testing with cookies works.
-                Secure = http.Request.IsHttps,
-                MaxAge = CookieLifetime,
-                Path = "/",
-                IsEssential = true,
-            });
-
-            // §8.2: the CSRF token is per-session — rotate it on login.
-            CsrfMiddleware.AppendTokenCookie(
-                http, CsrfMiddleware.NewToken());
+            SetSessionCookies(http, user.Token);
 
             return Results.Ok(new
             {
@@ -131,6 +152,27 @@ public static class AuthEndpoints
 
         return app;
     }
+
+    private static void SetSessionCookies(HttpContext http, string token)
+    {
+        http.Response.Cookies.Append(CookieName, token, new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            // Secure when served over HTTPS (Caddy in deployment); relaxed
+            // over plain HTTP so localhost testing with cookies works.
+            Secure = http.Request.IsHttps,
+            MaxAge = CookieLifetime,
+            Path = "/",
+            IsEssential = true,
+        });
+
+        // §8.2: the CSRF token is per-session — rotate it on sign-in or sign-up.
+        CsrfMiddleware.AppendTokenCookie(
+            http, CsrfMiddleware.NewToken());
+    }
 }
+
+public sealed record RegisterRequest(string FullName, string Email, string Password, string? Phone);
 
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);

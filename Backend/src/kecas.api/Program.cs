@@ -92,6 +92,15 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromHours(1),
                 QueueLimit = 0,
             }));
+    options.AddPolicy("auth-register", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+            }));
     options.OnRejected = async (rejectContext, cancellationToken) =>
     {
         rejectContext.HttpContext.Response.StatusCode =
@@ -124,6 +133,19 @@ builder.Services.AddOutputCache(options =>
         .SetVaryByQuery("*"));
 });
 
+// The Next.js frontend calls the API from another origin (localhost:3000 in
+// development) and must carry the session + CSRF cookies, so the configured
+// origin is allowed with credentials. Set Cors__WebOrigin in the .env file
+// (e.g. the deployed site's URL); localhost:3000 is the development default.
+var webOrigin = builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:3000";
+builder.Services.AddCors(options =>
+    options.AddDefaultPolicy(policy =>
+        policy.WithOrigins(webOrigin)
+            .AllowCredentials()
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
+
+
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();
@@ -140,7 +162,14 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 
-app.UseHttpsRedirection();
+// Browser origins (Next.js dev server, the deployed site) get CORS headers
+// before anything that could short-circuit a preflight (including HTTPS redirection).
+app.UseCors();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 // §8.2 / NFR-03: CSRF double-submit token on state-changing requests.
 app.UseMiddleware<CsrfMiddleware>();
