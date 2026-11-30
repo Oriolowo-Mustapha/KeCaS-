@@ -1,4 +1,4 @@
-import { API_BASE, apiFetch, type ApiResult } from "./client-api";
+import { apiFetch, type ApiResult } from "./client-api";
 import { parsePublicRoutes } from "./public-routes";
 import { reportTableSchema, type ReportTable, type Route } from "./schemas";
 
@@ -446,7 +446,7 @@ export const getTripsReport = () => getReportTable("/api/v1/reports/trips");
 export const getFleetReport = () => getReportTable("/api/v1/reports/fleet");
 export const getDriversReport = () => getReportTable("/api/v1/reports/drivers");
 export const reportCsvUrl = (kind: "trips" | "fleet" | "drivers" | "availability-history" | "fare-history") =>
-  `${API_BASE}/api/v1/reports/${kind}?format=csv`;
+  `/api/v1/reports/${kind}?format=csv`;
 
 export const listAuditEvents = (page = 1, pageSize = 25, entityType?: string) =>
   apiFetch<Paged<AuditEventItem>>(

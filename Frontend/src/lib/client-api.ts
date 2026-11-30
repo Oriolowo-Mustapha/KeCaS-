@@ -1,16 +1,5 @@
 import { problemSchema, vehicleSchema, type Vehicle } from "./schemas";
 
-/**
- * The browser side of the API: the live plate checker (FR-22). Same origin
- * rules apply — the API allows the configured origin with credentials, and
- * every state-changing call must carry the CSRF double-submit token (§8.2):
- * the middleware issues the readable `csrf` cookie on any response, so the
- * client does a cheap GET handshake when the token is missing, then echoes
- * it in the X-CSRF-Token header.
- */
-const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5118";
-export const API_BASE = base;
-
 export type ApiResult<T> =
   | { ok: true; data: T }
   | {
@@ -22,9 +11,9 @@ export type ApiResult<T> =
     };
 
 /**
- * Shared browser API client: sends credentials (`kecas_session` httpOnly cookie)
- * and echoes the `csrf` double-submit token on state-changing requests,
- * refreshing once if missing or stale (403).
+ * Browser API requests use the same-origin Next.js rewrite so the session
+ * and readable CSRF cookies belong to the frontend host. Mutations echo
+ * the CSRF token, refreshing it once if missing or stale (403).
  */
 export async function apiFetch<T = unknown>(
   path: string,
@@ -44,7 +33,7 @@ export async function apiFetch<T = unknown>(
   }
 
   const send = (token: string | null) =>
-    fetch(`${base}${path}`, {
+    fetch(path, {
       method,
       credentials: "include",
       signal: options.signal,
@@ -119,7 +108,7 @@ function readCsrfCookie(): string | null {
 /** Any GET refreshes the `csrf` cookie; use the lightest anonymous read. */
 async function refreshCsrf(): Promise<string | null> {
   try {
-    await fetch(`${base}/api/v1/public/routes`, {
+    await fetch("/api/v1/public/routes", {
       method: "GET",
       credentials: "include",
       headers: { accept: "application/json" },
@@ -135,7 +124,7 @@ async function postVerify(
   csrf: string | null,
   signal?: AbortSignal,
 ): Promise<Response> {
-  return fetch(`${base}/api/v1/public/verify-vehicle`, {
+  return fetch("/api/v1/public/verify-vehicle", {
     method: "POST",
     credentials: "include",
     signal,
