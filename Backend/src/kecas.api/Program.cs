@@ -155,7 +155,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("/swagger/v1/swagger.json", "KeCaS API v1");
+        options.SwaggerEndpoint("   ", "KeCaS API v1");
         options.DocumentTitle = "KeCaS API";
     });
 }
