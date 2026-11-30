@@ -11,13 +11,13 @@ verification for passengers.
 Clean Architecture with CQRS over MediatR (.NET 10):
 
 ```
-Backend/
-├── src/
-│   ├── kecas.domain/            Entities, value objects, domain rules, errors
-│   ├── kecas.application/       Commands/queries (MediatR), validators, abstractions
-│   ├── kecas.infrastructure/    EF Core (PostgreSQL), repositories, Argon2id, security
-│   └── kecas.api/               Minimal API endpoints, middleware, auth cookies
-└── KeCaS.slnx
+├── KeCaS.slnx
+└── Backend/
+    └── src/
+        ├── kecas.domain/            Entities, value objects, domain rules, errors
+        ├── kecas.application/       Commands/queries (MediatR), validators, abstractions
+        ├── kecas.infrastructure/    EF Core (PostgreSQL), repositories, Argon2id, security
+        └── kecas.api/               Minimal API endpoints, middleware, auth cookies
 ```
 
 **Stack:** .NET 10 · EF Core 10 + Npgsql (Supabase PostgreSQL, snake_case) ·

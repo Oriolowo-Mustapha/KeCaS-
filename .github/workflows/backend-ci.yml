@@ -8,10 +8,12 @@ on:
     branches: [main]
     paths:
       - "Backend/**"
+      - "KeCaS.slnx"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     paths:
       - "Backend/**"
+      - "KeCaS.slnx"
       - ".github/workflows/backend-ci.yml"
   workflow_dispatch:
 
@@ -37,14 +39,11 @@ jobs:
 
       - name: Restore
         run: dotnet restore KeCaS.slnx
-        working-directory: Backend
 
       # -warnaserror keeps the zero-warning build standard honest.
       - name: Build
         run: dotnet build KeCaS.slnx --no-restore -warnaserror
-        working-directory: Backend
 
       # Placeholder for when the first test project lands:
       # - name: Test
       #   run: dotnet test KeCaS.slnx --no-build --verbosity normal
-      #   working-directory: Backend

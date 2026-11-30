@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="Backend/src/kecas.api/kecas.api.csproj" />
+    <Project Path="Backend/src/kecas.application/kecas.application.csproj" />
+    <Project Path="Backend/src/kecas.domain/kecas.domain.csproj" />
+    <Project Path="Backend/src/kecas.infrastructure/kecas.infrastructure.csproj" />
+  </Folder>
+</Solution>
