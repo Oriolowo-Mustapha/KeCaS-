@@ -196,6 +196,21 @@ internal sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (exception is BadHttpRequestException badRequest)
+        {
+            httpContext.Response.StatusCode = badRequest.StatusCode;
+            return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = httpContext,
+                ProblemDetails = new ProblemDetails
+                {
+                    Status = badRequest.StatusCode,
+                    Title = "The request could not be read.",
+                    Extensions = new Dictionary<string, object?> { ["code"] = "Request.Invalid" },
+                },
+            });
+        }
+
         // FluentValidation failures (ValidationBehavior) → 400 with the
         // field-level messages (§6.1 validation; NFR-06).
         if (exception is ValidationException validation)

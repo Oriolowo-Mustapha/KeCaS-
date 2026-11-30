@@ -31,6 +31,12 @@ export interface BookingItem {
   createdAtUtc: string;
 }
 
+export interface BookableTrip {
+  id: string;
+  tripCode: string;
+  startsAt: string;
+}
+
 export interface TripItem {
   id: string;
   tripCode: string;
@@ -234,6 +240,12 @@ export const getAvailability = () =>
   apiFetch<AvailabilityResponse>("/api/v1/public/availability");
 
 // ── Bookings ──
+export const listBookableTrips = (routeCode: string, signal?: AbortSignal) =>
+  apiFetch<BookableTrip[]>(
+    `/api/v1/bookings/trips?routeCode=${encodeURIComponent(routeCode)}`,
+    { signal },
+  );
+
 export const createBooking = (body: {
   tripId: string;
   pickupStopId?: string | null;

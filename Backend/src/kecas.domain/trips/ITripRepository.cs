@@ -31,6 +31,11 @@ public interface ITripRepository
         DateTime? to = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Trip>> ListUpcomingForRouteAsync(
+        string routeCode,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Any LIVE (non-cancelled) trip for the same driver or vehicle whose time
     /// range overlaps [startsAt, endsAt), optionally excluding one trip (self

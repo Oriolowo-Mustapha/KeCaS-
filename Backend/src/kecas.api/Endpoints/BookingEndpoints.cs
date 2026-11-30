@@ -6,6 +6,7 @@ using kecas.application.bookings.CompleteBooking;
 using kecas.application.bookings.ConfirmBooking;
 using kecas.application.bookings.CreateBooking;
 using kecas.application.bookings.ListBookings;
+using kecas.application.bookings.ListBookableTrips;
 using kecas.application.bookings.NoShowBooking;
 using kecas.application.bookings.RejectBooking;
 using kecas.domain.abstractions;
@@ -25,6 +26,17 @@ public static class BookingEndpoints
         var group = app.MapGroup("/api/v1/bookings")
             .WithTags("Bookings")
             .RequireFeature("Booking");
+
+        group.MapGet("/trips", async (
+            string routeCode,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await sender.Send(new ListBookableTripsQuery(routeCode), cancellationToken);
+            return result.IsSuccess ? Results.Ok(result.Value) : ErrorToProblem(result.Error);
+        })
+        .RequireSession()
+        .Produces<IReadOnlyList<BookableTripItem>>();
 
         // FR-16: the signed-in passenger requests seats on a future trip.
         group.MapPost("", async (
@@ -49,6 +61,7 @@ public static class BookingEndpoints
         })
         .RequireSession()
         .Produces(StatusCodes.Status201Created)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 

@@ -12,9 +12,12 @@ import {
   formatDateTime,
   getAvailability,
   getMe,
+  listBookableTrips,
   listMyBookings,
   submitFeedback,
+  type ApiResult,
   type AvailabilityResponse,
+  type BookableTrip,
   type BookingItem,
   type UserSession,
 } from "@/lib/app-api";
@@ -59,6 +62,10 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       : (routes[0]?.code ?? ""),
   );
   const [tripId, setTripId] = useState("");
+  const [tripList, setTripList] = useState<{
+    routeCode: string;
+    result: ApiResult<BookableTrip[]>;
+  } | null>(null);
   const [partySize, setPartySize] = useState(
     initialSeats && ["1", "2", "3"].includes(initialSeats) ? Number(initialSeats) : 1,
   );
@@ -95,17 +102,39 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
   }, []);
 
   const selectedRoute = routes.find((r) => r.code === routeCode);
+  const signedIn = user !== null;
+  const tripResult = tripList?.routeCode === routeCode ? tripList.result : null;
+  const trips = tripResult?.ok ? tripResult.data : [];
+  const tripMessage = !selectedRoute
+    ? "Choose a route to see scheduled departures."
+    : !tripResult
+      ? "Loading scheduled departures…"
+      : !tripResult.ok
+        ? tripResult.message
+        : trips.length === 0
+          ? "No upcoming departures are scheduled for this route."
+          : null;
+
+  useEffect(() => {
+    if (!signedIn || !routeCode) return;
+
+    const request = new AbortController();
+    listBookableTrips(routeCode, request.signal).then((result) => {
+      if (!request.signal.aborted) setTripList({ routeCode, result });
+    });
+    return () => request.abort();
+  }, [signedIn, routeCode]);
 
   async function onCreateBooking(e: FormEvent) {
     e.preventDefault();
     setBookingMsg(null);
-    if (!tripId.trim()) {
-      setBookingMsg({ kind: "err", text: "Enter the scheduled trip ID from the rank." });
+    if (!trips.some((trip) => trip.id === tripId)) {
+      setBookingMsg({ kind: "err", text: "Choose a scheduled departure." });
       return;
     }
     setBookingBusy(true);
     const res = await createBooking({
-      tripId: tripId.trim(),
+      tripId,
       partySize,
     });
     setBookingBusy(false);
@@ -247,6 +276,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                 {bookingMsg ? (
                   <div
                     className={`${styles.alert} ${bookingMsg.kind === "ok" ? styles.alertOk : styles.alertError}`}
+                    role={bookingMsg.kind === "err" ? "alert" : "status"}
                   >
                     {bookingMsg.text}
                   </div>
@@ -255,14 +285,18 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                 <div className={styles.formGrid}>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="bk-route">
-                      Route context
+                      Route
                     </label>
                     <select
                       id="bk-route"
                       className={styles.select}
                       value={routeCode}
-                      onChange={(e) => setRouteCode(e.target.value)}
-                      disabled={routes.length === 0}
+                      onChange={(e) => {
+                        setRouteCode(e.target.value);
+                        setTripId("");
+                        setBookingMsg(null);
+                      }}
+                      disabled={bookingBusy || routes.length === 0}
                     >
                       {routes.length === 0 ? (
                         <option value="">Routes not posted yet</option>
@@ -274,7 +308,6 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                         ))
                       )}
                     </select>
-                    <p className={styles.fieldHint}>The scheduled trip ID below identifies the run to request.</p>
                   </div>
 
                   <div className={styles.field}>
@@ -295,15 +328,30 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
 
                   <div className={`${styles.field} ${styles.fieldFull}`}>
                     <label className={styles.label} htmlFor="bk-trip">
-                      Scheduled trip ID from the rank
+                      Scheduled departure
                     </label>
-                    <input
+                    <select
                       id="bk-trip"
-                      className={`${styles.input} ${styles.mono}`}
-                      placeholder="Trip ID provided at the rank"
+                      name="tripId"
+                      className={styles.select}
                       value={tripId}
                       onChange={(e) => setTripId(e.target.value)}
-                    />
+                      aria-describedby={tripMessage ? "bk-trip-status" : undefined}
+                      disabled={bookingBusy || trips.length === 0}
+                      required
+                    >
+                      <option value="" disabled>Select a departure</option>
+                      {trips.map((trip) => (
+                        <option key={trip.id} value={trip.id}>
+                          {formatDateTime(trip.startsAt)} · {trip.tripCode}
+                        </option>
+                      ))}
+                    </select>
+                    {tripMessage ? (
+                      <p id="bk-trip-status" className={styles.fieldHint} role="status">
+                        {tripMessage}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -318,7 +366,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                   <button
                     type="submit"
                     className={styles.btnPrimary}
-                    disabled={bookingBusy}
+                    disabled={bookingBusy || trips.length === 0}
                   >
                     {bookingBusy ? "Requesting…" : "Request seat"}
                   </button>
