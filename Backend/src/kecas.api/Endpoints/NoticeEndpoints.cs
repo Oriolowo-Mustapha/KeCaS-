@@ -1,6 +1,7 @@
 namespace kecas.api.Endpoints;
 
 using kecas.application.abstractions.messaging;
+using kecas.application.abstractions.realtime;
 using kecas.application.notices.CreateNotice;
 using kecas.application.notices.ExpireNotice;
 using kecas.application.notices.GetPublicNotices;
@@ -111,6 +112,7 @@ public static class NoticeEndpoints
         group.MapPost("/{id:guid}/publish", async (
             Guid id,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -118,9 +120,13 @@ public static class NoticeEndpoints
             var result = await sender.Send(
                 new PublishNoticeCommand(actor.Id, id), cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : NoticeEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("notices", "notice.published", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return NoticeEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("trips:manage")
         .Produces(StatusCodes.Status204NoContent)
@@ -131,6 +137,7 @@ public static class NoticeEndpoints
         group.MapPost("/{id:guid}/expire", async (
             Guid id,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -138,9 +145,13 @@ public static class NoticeEndpoints
             var result = await sender.Send(
                 new ExpireNoticeCommand(actor.Id, id), cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : NoticeEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("notices", "notice.expired", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return NoticeEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("trips:manage")
         .Produces(StatusCodes.Status204NoContent)

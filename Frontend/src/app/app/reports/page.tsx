@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
 import { PaginationBar } from "@/components/app/PaginationBar";
+import { ReportCharts } from "@/components/app/ReportCharts";
 import { useStaffSession } from "@/components/app/useStaffSession";
 import styles from "@/components/app/framed-sheet.module.css";
 import type { ReportTable } from "@/lib/schemas";
@@ -268,7 +269,9 @@ export default function ReportsAuditPage() {
         !canReports ? (
           <div className={styles.empty}>Requires reports:view permission.</div>
         ) : (
-          <div className={styles.splitGrid}>
+          <>
+            <ReportCharts trips={tripsRpt} fleet={fleetRpt} drivers={driversRpt} />
+            <div className={styles.splitGrid}>
             <div>
               <div className={styles.card}>
                 <div className={styles.cardTitle}>
@@ -301,7 +304,8 @@ export default function ReportsAuditPage() {
 
               <ReportTablePanel title="Driver activity" report={driversRpt} loading={reportsLoading} />
             </aside>
-          </div>
+            </div>
+          </>
         )
       ) : tab === "audit" ? (
         <div className={styles.card}>

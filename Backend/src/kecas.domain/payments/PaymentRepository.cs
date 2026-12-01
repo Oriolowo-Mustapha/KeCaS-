@@ -32,6 +32,12 @@ public interface IPaymentRepository
 {
     Task<Payment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    Task<Payment?> GetByReferenceAsync(string reference, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Payment>> ListForBookingsAsync(
+        IReadOnlyCollection<Guid> bookingIds,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Payment>> ListAsync(
         int page,
         int pageSize,

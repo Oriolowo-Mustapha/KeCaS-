@@ -1,6 +1,7 @@
 namespace kecas.api.Endpoints;
 
 using kecas.application.abstractions.messaging;
+using kecas.application.abstractions.realtime;
 using kecas.application.bookings.CancelBooking;
 using kecas.application.bookings.CompleteBooking;
 using kecas.application.bookings.ConfirmBooking;
@@ -43,6 +44,7 @@ public static class BookingEndpoints
         group.MapPost("", async (
             CreateBookingRequest request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -56,9 +58,13 @@ public static class BookingEndpoints
                     request.PartySize),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.Created($"/api/v1/bookings/{result.Value.BookingId}", result.Value)
-                : BookingEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("bookings", "booking.created", result.Value.BookingId.ToString(), DateTime.UtcNow));
+                return Results.Created($"/api/v1/bookings/{result.Value.BookingId}", result.Value);
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
         })
         .RequireSession()
         .Produces(StatusCodes.Status201Created)
@@ -122,6 +128,7 @@ public static class BookingEndpoints
         group.MapPost("/verify-ride-code", async (
             VerifyRideCodeRequest request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -135,9 +142,17 @@ public static class BookingEndpoints
                     request.MarkBoarded),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.Ok(result.Value)
-                : BookingEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                if (result.Value.BoardedNow)
+                {
+                    eventBus.Publish(new TransitEvent("bookings", "booking.boarded", result.Value.BookingId.ToString(), DateTime.UtcNow));
+                }
+
+                return Results.Ok(result.Value);
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
         })
         .RequireSession()
         .Produces<VerifyRideCodeResponse>(StatusCodes.Status200OK)
@@ -149,6 +164,7 @@ public static class BookingEndpoints
         group.MapPost("/{id:guid}/confirm", async (
             Guid id,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -156,9 +172,13 @@ public static class BookingEndpoints
             var result = await sender.Send(
                 new ConfirmBookingCommand(actor.Id, id), cancellationToken);
 
-            return result.IsSuccess
-                ? Results.Ok(result.Value)
-                : BookingEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("bookings", "booking.confirmed", id.ToString(), DateTime.UtcNow));
+                return Results.Ok(result.Value);
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("bookings:manage")
         .Produces(StatusCodes.Status200OK)
@@ -171,6 +191,7 @@ public static class BookingEndpoints
             Guid id,
             RejectBookingRequest request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -178,9 +199,13 @@ public static class BookingEndpoints
             var result = await sender.Send(
                 new RejectBookingCommand(actor.Id, id, request.Reason), cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : BookingEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("bookings", "booking.rejected", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("bookings:manage")
         .Produces(StatusCodes.Status204NoContent)
@@ -191,6 +216,7 @@ public static class BookingEndpoints
         group.MapPost("/{id:guid}/cancel", async (
             Guid id,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -199,9 +225,13 @@ public static class BookingEndpoints
                 new CancelBookingCommand(actor.Id, actor.Permissions, id),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : BookingEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("bookings", "booking.cancelled", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
         })
         .RequireSession()
         .Produces(StatusCodes.Status204NoContent)
@@ -213,6 +243,7 @@ public static class BookingEndpoints
         group.MapPost("/{id:guid}/complete", async (
             Guid id,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -220,9 +251,13 @@ public static class BookingEndpoints
             var result = await sender.Send(
                 new CompleteBookingCommand(actor.Id, id), cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : BookingEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("bookings", "booking.completed", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("bookings:manage")
         .Produces(StatusCodes.Status204NoContent)
@@ -234,6 +269,7 @@ public static class BookingEndpoints
             Guid id,
             NoShowBookingRequest request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -241,9 +277,13 @@ public static class BookingEndpoints
             var result = await sender.Send(
                 new NoShowBookingCommand(actor.Id, id, request.Reason), cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : BookingEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("bookings", "booking.no_show", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("bookings:manage")
         .Produces(StatusCodes.Status204NoContent)

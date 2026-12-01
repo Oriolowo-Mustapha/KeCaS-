@@ -260,4 +260,6 @@ app.MapFeedbackEndpoints();
 
 app.MapPublicEndpoints();
 
+app.MapEventEndpoints();
+
 app.Run();

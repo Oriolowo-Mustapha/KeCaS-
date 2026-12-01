@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
+import { LiveBadge } from "@/components/app/LiveBadge";
 import { PaginationBar } from "@/components/app/PaginationBar";
 import { RouteSequence } from "@/components/RouteSequence";
 import { useStaffSession } from "@/components/app/useStaffSession";
+import { useTransitStream } from "@/components/app/useTransitStream";
 import styles from "@/components/app/framed-sheet.module.css";
 import { staffCapabilities } from "@/lib/staff-access";
 import {
@@ -97,6 +99,8 @@ export default function DispatchPage() {
       }
     }
   }, [user, canManageTrips, canCheckInOthers, tripPage, tripStatusFilter, shiftPage]);
+
+  const { connected } = useTransitStream(["trips"], refresh, Boolean(user));
 
   useEffect(() => {
     if (!user) return;
@@ -241,9 +245,12 @@ export default function DispatchPage() {
             Schedule runs, start or complete active trips, and manage driver rank check-ins.
           </p>
         </div>
-        <button type="button" className={styles.btnSecondary} onClick={refresh}>
-          Refresh
-        </button>
+        <div className={styles.btnRow}>
+          <LiveBadge connected={connected} />
+          <button type="button" className={styles.btnSecondary} onClick={refresh}>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {msg ? (

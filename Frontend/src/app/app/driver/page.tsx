@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
+import { LiveBadge } from "@/components/app/LiveBadge";
 import { useStaffSession } from "@/components/app/useStaffSession";
+import { useTransitStream } from "@/components/app/useTransitStream";
 import styles from "@/components/app/framed-sheet.module.css";
 import driverStyles from "./driver.module.css";
 import {
@@ -61,6 +63,8 @@ export default function DriverConsolePage() {
       setTrips(tripRes.data.items);
     }
   }, [user]);
+
+  const { connected } = useTransitStream(["trips", "bookings"], refresh, Boolean(user));
 
   useEffect(() => {
     if (!user) return;
@@ -190,9 +194,12 @@ export default function DriverConsolePage() {
             Manage your shift, depart or complete assigned trips, and verify passenger boarding passes.
           </p>
         </div>
-        <button type="button" className={styles.btnSecondary} onClick={refresh}>
-          Refresh
-        </button>
+        <div className={styles.btnRow}>
+          <LiveBadge connected={connected} />
+          <button type="button" className={styles.btnSecondary} onClick={refresh}>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {msg ? (

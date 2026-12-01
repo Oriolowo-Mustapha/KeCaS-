@@ -230,6 +230,25 @@ export interface VerifyRideCodeResponse {
   boardedNow: boolean;
 }
 
+export interface MyPaymentItem {
+  id: string;
+  bookingId: string;
+  bookingCode: string;
+  amountKobo: number;
+  method: string;
+  status: string;
+  reference: string | null;
+  recordedAtUtc: string;
+}
+
+export interface BachsCheckoutResponse {
+  paymentId: string;
+  reference: string;
+  amountKobo: number;
+  checkoutUrl: string;
+  isSimulated: boolean;
+}
+
 // ── Auth ──
 export const register = (body: {
   fullName: string;
@@ -506,10 +525,25 @@ export const recordPayment = (body: {
   bookingId?: string | null;
   tripId?: string | null;
   amountKobo: number;
-  method: "CASH" | "TRANSFER" | "POS";
-  status: "RECORDED" | "VOIDED";
+  method: "CASH" | "TRANSFER" | "POS" | "OTHER";
+  status: "PENDING" | "SUCCESSFUL" | "FAILED" | "REFUNDED";
   reference?: string | null;
 }) => apiFetch<{ id: string }>("/api/v1/payments", { method: "POST", body });
+
+export const listMyPayments = () =>
+  apiFetch<MyPaymentItem[]>("/api/v1/payments/mine");
+
+export const createBachsCheckout = (bookingId: string) =>
+  apiFetch<BachsCheckoutResponse>("/api/v1/payments/bachs/checkout", {
+    method: "POST",
+    body: { bookingId },
+  });
+
+export const simulateBachsComplete = (reference: string) =>
+  apiFetch<{ paymentId: string; status: string }>("/api/v1/payments/bachs/simulate-complete", {
+    method: "POST",
+    body: { reference },
+  });
 
 // ── Reports, Audit & Users ──
 async function getReportTable(path: string): Promise<ApiResult<ReportTable>> {

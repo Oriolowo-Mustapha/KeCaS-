@@ -40,7 +40,8 @@ public sealed class CsrfMiddleware(RequestDelegate next)
             && !context.Request.Path.StartsWithSegments("/api/v1/auth/login")
             && !context.Request.Path.StartsWithSegments("/api/v1/auth/register")
             && !context.Request.Path.StartsWithSegments("/api/v1/auth/forgot-password")
-            && !context.Request.Path.StartsWithSegments("/api/v1/auth/reset-password");
+            && !context.Request.Path.StartsWithSegments("/api/v1/auth/reset-password")
+            && !context.Request.Path.StartsWithSegments("/api/v1/payments/bachs/webhook");
 
         if (requiresToken)
         {

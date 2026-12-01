@@ -2,6 +2,7 @@ namespace kecas.api.Endpoints;
 
 using kecas.application;
 using kecas.application.abstractions.messaging;
+using kecas.application.abstractions.realtime;
 using kecas.application.trips.CancelTrip;
 using kecas.application.trips.CompleteTrip;
 using kecas.application.trips.CreateTrip;
@@ -27,6 +28,7 @@ public static class TripEndpoints
         group.MapPost("", async (
             CreateTripRequest request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -42,9 +44,13 @@ public static class TripEndpoints
                     request.Source),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.Created($"/api/v1/trips/{result.Value}", new { id = result.Value })
-                : TripEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("trips", "trip.created", result.Value.ToString(), DateTime.UtcNow));
+                return Results.Created($"/api/v1/trips/{result.Value}", new { id = result.Value });
+            }
+
+            return TripEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("trips:manage")
         .Produces(StatusCodes.Status201Created)
@@ -180,6 +186,7 @@ public static class TripEndpoints
         group.MapPost("/{id:guid}/start", async (
             Guid id,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -188,9 +195,13 @@ public static class TripEndpoints
                 new StartTripCommand(actor.Id, actor.Permissions, id),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : TripEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("trips", "trip.started", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return TripEndpoints.ErrorToProblem(result.Error);
         })
         .RequireSession()
         .Produces(StatusCodes.Status204NoContent)
@@ -204,6 +215,7 @@ public static class TripEndpoints
             Guid id,
             CompleteTripRequest? request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -212,9 +224,13 @@ public static class TripEndpoints
                 new CompleteTripCommand(actor.Id, actor.Permissions, id, request?.ActualEndUtc),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : TripEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("trips", "trip.completed", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return TripEndpoints.ErrorToProblem(result.Error);
         })
         .RequireSession()
         .Produces(StatusCodes.Status204NoContent)
@@ -229,6 +245,7 @@ public static class TripEndpoints
             Guid id,
             CancelTripRequest request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -237,9 +254,13 @@ public static class TripEndpoints
                 new CancelTripCommand(actor.Id, actor.Permissions, id, request.Reason),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : TripEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("trips", "trip.cancelled", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return TripEndpoints.ErrorToProblem(result.Error);
         })
         .RequireSession()
         .Produces(StatusCodes.Status204NoContent)

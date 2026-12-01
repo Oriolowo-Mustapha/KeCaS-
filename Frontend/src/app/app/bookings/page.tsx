@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
+import { LiveBadge } from "@/components/app/LiveBadge";
 import { PaginationBar } from "@/components/app/PaginationBar";
 import { useStaffSession } from "@/components/app/useStaffSession";
+import { useTransitStream } from "@/components/app/useTransitStream";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
   completeBooking,
@@ -70,6 +72,8 @@ export default function BookingsPaymentsPage() {
       if (p.ok) setPayments(p.data.items);
     }
   }, [user, canManageBookings, canRecordPayments, bookingPage, statusFilter]);
+
+  const { connected } = useTransitStream(["bookings", "payments"], refresh, Boolean(user));
 
   useEffect(() => {
     if (!user) return;
@@ -170,7 +174,7 @@ export default function BookingsPaymentsPage() {
       bookingId: bookingId.trim() || null,
       amountKobo: kobo,
       method,
-      status: "RECORDED",
+      status: "SUCCESSFUL",
       reference: reference.trim() || null,
     });
     if (!res.ok) {
@@ -191,9 +195,12 @@ export default function BookingsPaymentsPage() {
             Confirm or reject seat requests and record cash, transfer or POS fares.
           </p>
         </div>
-        <button type="button" className={styles.btnSecondary} onClick={refresh}>
-          Refresh
-        </button>
+        <div className={styles.btnRow}>
+          <LiveBadge connected={connected} />
+          <button type="button" className={styles.btnSecondary} onClick={refresh}>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {msg ? (

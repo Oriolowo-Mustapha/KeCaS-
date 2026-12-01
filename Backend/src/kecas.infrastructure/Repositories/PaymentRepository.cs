@@ -8,6 +8,20 @@ internal sealed class PaymentRepository(ApplicationDbContext context) : IPayment
     public Task<Payment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Payments.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
+    public Task<Payment?> GetByReferenceAsync(string reference, CancellationToken cancellationToken = default) =>
+        context.Payments.FirstOrDefaultAsync(p => p.Reference == reference, cancellationToken);
+
+    public async Task<IReadOnlyList<Payment>> ListForBookingsAsync(
+        IReadOnlyCollection<Guid> bookingIds,
+        CancellationToken cancellationToken = default) =>
+        bookingIds.Count == 0
+            ? []
+            : await context.Payments
+                .AsNoTracking()
+                .Where(p => p.BookingId != null && bookingIds.Contains(p.BookingId.Value))
+                .OrderByDescending(p => p.RecordedAtUtc)
+                .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Payment>> ListAsync(
         int page,
         int pageSize,

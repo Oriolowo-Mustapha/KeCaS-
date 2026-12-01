@@ -1,26 +1,34 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app/AppShell";
+import { LiveBadge } from "@/components/app/LiveBadge";
 import { QrCodeSvg } from "@/components/QrCodeSvg";
 import { RouteSequence } from "@/components/RouteSequence";
+import { useTransitStream } from "@/components/app/useTransitStream";
 import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
 import { buildBoardingPassPayload } from "@/lib/qr-svg";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
   cancelBooking,
+  createBachsCheckout,
   createBooking,
   formatDateTime,
+  formatNaira,
   getAvailability,
   getMe,
   listBookableTrips,
   listMyBookings,
+  listMyPayments,
+  simulateBachsComplete,
   submitFeedback,
   type ApiResult,
   type AvailabilityResponse,
+  type BachsCheckoutResponse,
   type BookableTrip,
   type BookingItem,
+  type MyPaymentItem,
   type UserSession,
 } from "@/lib/app-api";
 import type { Route } from "@/lib/schemas";
@@ -55,8 +63,13 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
   const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
   const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [payments, setPayments] = useState<MyPaymentItem[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [passBooking, setPassBooking] = useState<BookingItem | null>(null);
+  const [receiptPayment, setReceiptPayment] = useState<MyPaymentItem | null>(null);
+  const [pendingCheckout, setPendingCheckout] = useState<BachsCheckoutResponse | null>(null);
+  const [payBusyId, setPayBusyId] = useState<string | null>(null);
+  const [payMsg, setPayMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Booking form state
@@ -84,12 +97,15 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
   const [fbMsg, setFbMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [fbBusy, setFbBusy] = useState(false);
 
-  async function loadBookings() {
+  const loadBookings = useCallback(async () => {
     setLoadingBookings(true);
-    const res = await listMyBookings(1, 30);
+    const [res, payRes] = await Promise.all([listMyBookings(1, 30), listMyPayments()]);
     setLoadingBookings(false);
     if (res.ok) setBookings(res.data.items);
-  }
+    if (payRes.ok) setPayments(payRes.data);
+  }, []);
+
+  const { connected } = useTransitStream(["bookings", "payments"], loadBookings, Boolean(user));
 
   useEffect(() => {
     getMe().then((res) => {
@@ -103,7 +119,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       if (res.ok) setAvailability(res.data);
       setAvailabilityLoaded(true);
     });
-  }, []);
+  }, [loadBookings]);
 
   const selectedRoute = routes.find((r) => r.code === routeCode);
   const signedIn = user !== null;
@@ -163,6 +179,41 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
     } else {
       setBookingMsg({ kind: "err", text: res.message });
     }
+  }
+
+  async function onPayWithBachs(bookingId: string) {
+    setPayMsg(null);
+    setPendingCheckout(null);
+    setPayBusyId(bookingId);
+    const res = await createBachsCheckout(bookingId);
+    setPayBusyId(null);
+
+    if (!res.ok) {
+      setPayMsg({ kind: "err", text: res.message });
+      return;
+    }
+
+    if (res.data.isSimulated) {
+      setPendingCheckout(res.data);
+      loadBookings();
+      return;
+    }
+
+    if (res.data.checkoutUrl.startsWith("http")) {
+      window.location.assign(res.data.checkoutUrl);
+    }
+  }
+
+  async function onCompleteSandboxPayment(reference: string) {
+    setPayMsg(null);
+    const res = await simulateBachsComplete(reference);
+    if (!res.ok) {
+      setPayMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setPendingCheckout(null);
+    setPayMsg({ kind: "ok", text: `Payment ${reference} completed. Receipt ready.` });
+    loadBookings();
   }
 
   async function onSubmitFeedback(e: FormEvent) {
@@ -415,10 +466,52 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
         <div className={styles.card}>
           <div className={styles.cardTitle}>
             <span>My seat requests</span>
-            <button type="button" className={styles.btnSecondary} onClick={loadBookings}>
-              Refresh
-            </button>
+            <div className={styles.btnRow}>
+              {user ? <LiveBadge connected={connected} /> : null}
+              <button type="button" className={styles.btnSecondary} onClick={loadBookings}>
+                Refresh
+              </button>
+            </div>
           </div>
+
+          {payMsg ? (
+            <div
+              className={`${styles.alert} ${payMsg.kind === "ok" ? styles.alertOk : styles.alertError}`}
+              role={payMsg.kind === "err" ? "alert" : "status"}
+            >
+              {payMsg.text}
+            </div>
+          ) : null}
+
+          {pendingCheckout ? (
+            <div className={styles.boardingPass} role="region" aria-label="Bachs sandbox checkout">
+              <div className={styles.boardingPassMeta} style={{ gridColumn: "1 / -1" }}>
+                <div className={styles.cardTitle}>
+                  <span>Bachs Sandbox Checkout (Demo Mode)</span>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => setPendingCheckout(null)}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+                <p>
+                  Reference <span className={styles.mono}>{pendingCheckout.reference}</span> · Amount:{" "}
+                  <strong>{formatNaira(pendingCheckout.amountKobo)}</strong>
+                </p>
+                <div className={styles.btnRow}>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    onClick={() => onCompleteSandboxPayment(pendingCheckout.reference)}
+                  >
+                    Complete sandbox payment
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
           {!user ? (
             <div className={styles.empty}>Sign in to view your seat requests.</div>
           ) : loadingBookings ? (
@@ -439,43 +532,76 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {bookings.map((b) => (
-                    <tr key={b.id}>
-                      <td className={styles.mono}>{b.bookingCode}</td>
-                      <td>
-                        <span className={statusBadgeClass(b.status)}>{b.status}</span>
-                      </td>
-                      <td className={styles.mono}>{b.rideCode ?? "—"}</td>
-                      <td className={styles.num}>{b.partySize}</td>
-                      <td>{formatDateTime(b.createdAtUtc)}</td>
-                      <td>
-                        <div className={styles.btnRow}>
-                          {b.status === "CONFIRMED" && b.rideCode ? (
-                            <button
-                              type="button"
-                              className={styles.btnSecondary}
-                              onClick={() => {
-                                setPassBooking(b);
-                                setCopiedCode(false);
-                              }}
+                  {bookings.map((b) => {
+                    const paid = payments.find(
+                      (p) => p.bookingId === b.id && p.status === "SUCCESSFUL",
+                    );
+                    const canPay =
+                      !paid && (b.status === "REQUESTED" || b.status === "CONFIRMED");
+
+                    return (
+                      <tr key={b.id}>
+                        <td className={styles.mono}>{b.bookingCode}</td>
+                        <td>
+                          <span className={statusBadgeClass(b.status)}>{b.status}</span>
+                          {paid ? (
+                            <span
+                              className={`${styles.badge} ${styles.badgeOk}`}
+                              style={{ marginInlineStart: "0.35rem" }}
                             >
-                              Boarding pass
-                            </button>
+                              Paid
+                            </span>
                           ) : null}
-                          {canCancelBooking(b.status) ? (
-                            <button
-                              type="button"
-                              className={styles.btnDanger}
-                              onClick={() => onCancel(b.id)}
-                            >
-                              Cancel
-                            </button>
-                          ) : null}
-                          {!(b.status === "CONFIRMED" && b.rideCode) && !canCancelBooking(b.status) ? "—" : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className={styles.mono}>{b.rideCode ?? "—"}</td>
+                        <td className={styles.num}>{b.partySize}</td>
+                        <td>{formatDateTime(b.createdAtUtc)}</td>
+                        <td>
+                          <div className={styles.btnRow}>
+                            {b.status === "CONFIRMED" && b.rideCode ? (
+                              <button
+                                type="button"
+                                className={styles.btnSecondary}
+                                onClick={() => {
+                                  setPassBooking(b);
+                                  setCopiedCode(false);
+                                }}
+                              >
+                                Boarding pass
+                              </button>
+                            ) : null}
+                            {paid ? (
+                              <button
+                                type="button"
+                                className={styles.btnSecondary}
+                                onClick={() => setReceiptPayment(paid)}
+                              >
+                                Receipt
+                              </button>
+                            ) : canPay ? (
+                              <button
+                                type="button"
+                                className={styles.btnPrimary}
+                                disabled={payBusyId === b.id}
+                                onClick={() => onPayWithBachs(b.id)}
+                              >
+                                {payBusyId === b.id ? "Starting…" : "Pay with Bachs"}
+                              </button>
+                            ) : null}
+                            {canCancelBooking(b.status) ? (
+                              <button
+                                type="button"
+                                className={styles.btnDanger}
+                                onClick={() => onCancel(b.id)}
+                              >
+                                Cancel
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -527,6 +653,35 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                     onClick={() => window.print()}
                   >
                     Print pass
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {receiptPayment ? (
+            <div className={styles.boardingPass} role="region" aria-label="Payment receipt">
+              <div className={styles.boardingPassMeta} style={{ gridColumn: "1 / -1" }}>
+                <div className={styles.cardTitle}>
+                  <span>Payment receipt</span>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => setReceiptPayment(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className={styles.rideCodeBig}>{formatNaira(receiptPayment.amountKobo)}</div>
+                <p>
+                  Booking <span className={styles.mono}>{receiptPayment.bookingCode}</span> · Ref{" "}
+                  <span className={styles.mono}>{receiptPayment.reference ?? "—"}</span> · Method:{" "}
+                  <strong>{receiptPayment.method}</strong> · Recorded{" "}
+                  {formatDateTime(receiptPayment.recordedAtUtc)}
+                </p>
+                <div className={styles.btnRow}>
+                  <button type="button" className={styles.btnSecondary} onClick={() => window.print()}>
+                    Print receipt
                   </button>
                 </div>
               </div>

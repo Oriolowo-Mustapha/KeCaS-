@@ -3,6 +3,8 @@ namespace kecas.infrastructure;
 using kecas.application.abstractions.authentication;
 using kecas.application.abstractions.clock;
 using kecas.application.abstractions.data;
+using kecas.application.abstractions.payments;
+using kecas.application.abstractions.realtime;
 using kecas.domain.abstractions;
 using kecas.domain.fares;
 using kecas.domain.feedback;
@@ -17,6 +19,8 @@ using kecas.infrastructure.Authentication;
 using kecas.infrastructure.BackgroundServices;
 using kecas.infrastructure.Clock;
 using kecas.infrastructure.Configuration;
+using kecas.infrastructure.Payments;
+using kecas.infrastructure.Realtime;
 using kecas.infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -69,6 +73,9 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
         services.AddSingleton<IPasswordResetTokenService, HmacPasswordResetTokenService>();
         services.AddSingleton<IDateTimeProvider, DateTimeProvider>();
+        services.AddSingleton<ITransitEventBus, InMemoryTransitEventBus>();
+        services.AddHttpClient();
+        services.AddScoped<IBachsClient, BachsClient>();
 
         // The stale-shift guard (§5.1): closes shifts left open too long.
         services.AddHostedService<StaleShiftSweeper>();
