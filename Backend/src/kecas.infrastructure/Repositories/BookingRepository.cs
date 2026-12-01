@@ -11,6 +11,9 @@ internal sealed class BookingRepository(ApplicationDbContext context) : IBooking
     public Task<Booking?> GetByCodeAsync(string bookingCode, CancellationToken cancellationToken = default) =>
         context.Bookings.FirstOrDefaultAsync(b => b.BookingCode == bookingCode.ToUpperInvariant(), cancellationToken);
 
+    public Task<Booking?> GetByRideCodeAsync(string rideCode, CancellationToken cancellationToken = default) =>
+        context.Bookings.FirstOrDefaultAsync(b => b.RideCode == rideCode.ToUpperInvariant(), cancellationToken);
+
     public async Task<IReadOnlyList<Booking>> ListAsync(
         int page,
         int pageSize,

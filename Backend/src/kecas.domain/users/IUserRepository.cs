@@ -10,6 +10,8 @@ public interface IUserRepository
 
     Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<User>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+
     /// <summary>One page of users ordered by full name (FR-03 list endpoint).</summary>
     Task<IReadOnlyList<User>> ListAsync(int page, int pageSize, CancellationToken cancellationToken = default);
 

@@ -5,6 +5,7 @@ using kecas.application.abstractions.messaging;
 using kecas.application.trips.CancelTrip;
 using kecas.application.trips.CompleteTrip;
 using kecas.application.trips.CreateTrip;
+using kecas.application.trips.GetTripManifest;
 using kecas.application.trips.ListMyTrips;
 using kecas.application.trips.ListTrips;
 using kecas.application.trips.StartTrip;
@@ -115,6 +116,27 @@ public static class TripEndpoints
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
+
+        group.MapGet("/{id:guid}/manifest", async (
+            Guid id,
+            ISender sender,
+            HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = RequirePermissionFilter.Principal(http);
+            var result = await sender.Send(
+                new GetTripManifestQuery(actor.Id, actor.Permissions, id),
+                cancellationToken);
+
+            return result.IsSuccess
+                ? Results.Ok(result.Value)
+                : TripEndpoints.ErrorToProblem(result.Error);
+        })
+        .RequireSession()
+        .Produces<TripManifestResponse>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound);
 
         // FR-14: reschedule or reassign a SCHEDULED trip; guards re-run in the
         // handler and a stale row_version is a 409 (§6.1).

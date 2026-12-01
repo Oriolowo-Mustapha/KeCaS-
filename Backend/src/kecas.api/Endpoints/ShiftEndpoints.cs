@@ -4,6 +4,7 @@ using kecas.application;
 using kecas.application.abstractions.messaging;
 using kecas.application.shifts.CheckIn;
 using kecas.application.shifts.CheckOut;
+using kecas.application.shifts.ListMyShifts;
 using kecas.application.shifts.ListShifts;
 using kecas.domain.abstractions;
 using MediatR;
@@ -47,6 +48,28 @@ public static class ShiftEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status409Conflict)
         .Produces(StatusCodes.Status422UnprocessableEntity);
+
+        // Driver self-service: view own open/past shifts without drivers:checkin.
+        group.MapGet("/mine", async (
+            ISender sender,
+            HttpContext http,
+            int? page,
+            int? pageSize,
+            bool? openOnly,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = RequirePermissionFilter.Principal(http);
+            var result = await sender.Send(
+                new ListMyShiftsQuery(actor.Id, page ?? 1, pageSize ?? 20, openOnly),
+                cancellationToken);
+
+            return result.IsSuccess
+                ? Results.Ok(result.Value)
+                : ShiftEndpoints.ErrorToProblem(result.Error);
+        })
+        .RequireSession()
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized);
 
         // FR-11: drivers may close their own shift; drivers:checkin closes any.
         group.MapPost("/{id:guid}/check-out", async (

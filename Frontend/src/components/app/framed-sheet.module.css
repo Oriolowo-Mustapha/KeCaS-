@@ -643,6 +643,112 @@
   margin-block-end: 1rem;
 }
 
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.toolbarGrow {
+  flex: 1 1 14rem;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+  padding-block-start: 0.875rem;
+  border-block-start: 1px solid var(--border);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.boardingPass {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
+  margin-block-start: 1.25rem;
+  padding: 1.25rem;
+  border: 2px solid var(--color-forest);
+  border-radius: var(--radius-card);
+  background: #fffdf7;
+}
+
+.boardingPassQr {
+  display: grid;
+  place-items: center;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: #ffffff;
+}
+
+.boardingPassMeta {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rideCodeBig {
+  font-family: var(--font-mono);
+  font-size: clamp(1.375rem, 1.1rem + 0.8vw, 1.875rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-forest);
+}
+
+.modalBackdrop {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(16 43 33 / 42%);
+}
+
+.modalCard {
+  inline-size: min(100%, 30rem);
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--color-sand-light);
+  color: var(--color-forest);
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.chipBtn {
+  min-block-size: 2.25rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: #fffdf7;
+  color: var(--color-forest);
+  font-size: 0.8125rem;
+}
+
+.chipBtn:hover {
+  background: var(--color-sand-raised);
+}
+
+@media (max-width: 36rem) {
+  .boardingPass {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
 @media (max-width: 62rem) {
   .splitGrid {
     grid-template-columns: minmax(0, 1fr);

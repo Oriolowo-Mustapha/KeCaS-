@@ -58,6 +58,8 @@ public interface IBookingRepository
 
     Task<Booking?> GetByCodeAsync(string bookingCode, CancellationToken cancellationToken = default);
 
+    Task<Booking?> GetByRideCodeAsync(string rideCode, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Booking>> ListAsync(
         int page,
         int pageSize,

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
+import { PaginationBar } from "@/components/app/PaginationBar";
 import { RouteSequence } from "@/components/RouteSequence";
 import { useStaffSession } from "@/components/app/useStaffSession";
 import styles from "@/components/app/framed-sheet.module.css";
@@ -35,7 +36,12 @@ export default function DispatchPage() {
   const { user, loading, nav } = useStaffSession();
   const [tab, setTab] = useState<"trips" | "shifts">("trips");
   const [trips, setTrips] = useState<TripItem[]>([]);
+  const [tripTotal, setTripTotal] = useState(0);
+  const [tripPage, setTripPage] = useState(1);
+  const [tripStatusFilter, setTripStatusFilter] = useState("");
   const [shifts, setShifts] = useState<ShiftItem[]>([]);
+  const [shiftTotal, setShiftTotal] = useState(0);
+  const [shiftPage, setShiftPage] = useState(1);
   const [vehicles, setVehicles] = useState<VehicleItem[]>([]);
   const [drivers, setDrivers] = useState<DriverItem[]>([]);
   const [routes, setRoutes] = useState<RouteAdminItem[]>([]);
@@ -67,39 +73,59 @@ export default function DispatchPage() {
     publishedRoutes?.[0] ??
     null;
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (!user) return;
+    const statusParam = tripStatusFilter || undefined;
     if (canManageTrips) {
-      const r = await listTrips(1, 30);
-      if (r.ok) setTrips(r.data.items);
+      const r = await listTrips(tripPage, 20, statusParam);
+      if (r.ok) {
+        setTrips(r.data.items);
+        setTripTotal(r.data.total);
+      }
     } else {
-      const r = await listMyTrips(1, 30);
-      if (r.ok) setTrips(r.data.items);
+      const r = await listMyTrips(tripPage, 20, statusParam);
+      if (r.ok) {
+        setTrips(r.data.items);
+        setTripTotal(r.data.total);
+      }
     }
     if (canCheckInOthers) {
-      const s = await listShifts(1, 30, true);
-      if (s.ok) setShifts(s.data.items);
+      const s = await listShifts(shiftPage, 20, true);
+      if (s.ok) {
+        setShifts(s.data.items);
+        setShiftTotal(s.data.total);
+      }
     }
-  }
+  }, [user, canManageTrips, canCheckInOthers, tripPage, tripStatusFilter, shiftPage]);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
+    const statusParam = tripStatusFilter || undefined;
     getPublicRoutes().then((result) => {
       if (active) setPublishedRoutes(result.ok ? result.data : []);
     });
     if (canManageTrips) {
-      listTrips(1, 30).then((r) => {
-        if (active && r.ok) setTrips(r.data.items);
+      listTrips(tripPage, 20, statusParam).then((r) => {
+        if (active && r.ok) {
+          setTrips(r.data.items);
+          setTripTotal(r.data.total);
+        }
       });
     } else {
-      listMyTrips(1, 30).then((r) => {
-        if (active && r.ok) setTrips(r.data.items);
+      listMyTrips(tripPage, 20, statusParam).then((r) => {
+        if (active && r.ok) {
+          setTrips(r.data.items);
+          setTripTotal(r.data.total);
+        }
       });
     }
     if (canCheckInOthers) {
-      listShifts(1, 30, true).then((s) => {
-        if (active && s.ok) setShifts(s.data.items);
+      listShifts(shiftPage, 20, true).then((s) => {
+        if (active && s.ok) {
+          setShifts(s.data.items);
+          setShiftTotal(s.data.total);
+        }
       });
     }
     if (canViewVehicles) {
@@ -142,7 +168,7 @@ export default function DispatchPage() {
     return () => {
       active = false;
     };
-  }, [user, canManageTrips, canCheckInOthers, canViewVehicles, canViewDrivers, canManageNetwork]);
+  }, [user, canManageTrips, canCheckInOthers, canViewVehicles, canViewDrivers, canManageNetwork, tripPage, tripStatusFilter, shiftPage]);
 
   async function onCreateTrip(e: FormEvent) {
     e.preventDefault();
@@ -341,6 +367,21 @@ export default function DispatchPage() {
           <div className={styles.card}>
             <div className={styles.cardTitle}>
               <span>{canManageTrips ? "All trips" : "My assigned trips"}</span>
+              <select
+                className={styles.select}
+                value={tripStatusFilter}
+                onChange={(e) => {
+                  setTripStatusFilter(e.target.value);
+                  setTripPage(1);
+                }}
+                aria-label="Filter trips by status"
+              >
+                <option value="">All statuses</option>
+                <option value="SCHEDULED">Scheduled</option>
+                <option value="IN_PROGRESS">In progress</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
             </div>
             {trips.length === 0 ? (
               <div className={styles.empty}>No trips found.</div>
@@ -407,6 +448,12 @@ export default function DispatchPage() {
                 </table>
               </div>
             )}
+            <PaginationBar
+              page={tripPage}
+              pageSize={20}
+              total={tripTotal}
+              onPageChange={setTripPage}
+            />
           </div>
         </>
       ) : (
@@ -521,6 +568,12 @@ export default function DispatchPage() {
                 </table>
               </div>
             )}
+            <PaginationBar
+              page={shiftPage}
+              pageSize={20}
+              total={shiftTotal}
+              onPageChange={setShiftPage}
+            />
           </div>
         </>
       )}

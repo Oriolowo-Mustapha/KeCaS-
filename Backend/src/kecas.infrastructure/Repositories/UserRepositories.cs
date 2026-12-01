@@ -16,6 +16,16 @@ internal sealed class UserRepository(ApplicationDbContext context) : IUserReposi
     public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         UsersWithRoles.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<User>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default) =>
+        ids.Count == 0
+            ? []
+            : await context.Users
+                .AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<User>> ListAsync(
         int page,
         int pageSize,

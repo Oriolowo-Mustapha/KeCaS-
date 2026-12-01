@@ -1,0 +1,444 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { AppShell } from "@/components/app/AppShell";
+import { useStaffSession } from "@/components/app/useStaffSession";
+import styles from "@/components/app/framed-sheet.module.css";
+import driverStyles from "./driver.module.css";
+import {
+  checkInShift,
+  checkOutShift,
+  completeTrip,
+  formatDateTime,
+  getTripManifest,
+  hasPermission,
+  listMyShifts,
+  listMyTrips,
+  listStops,
+  listVehicles,
+  startTrip,
+  verifyRideCode,
+  type ShiftItem,
+  type StopItem,
+  type TripItem,
+  type TripManifestResponse,
+  type VehicleItem,
+  type VerifyRideCodeResponse,
+} from "@/lib/app-api";
+
+export default function DriverConsolePage() {
+  const { user, loading, nav } = useStaffSession();
+  const [openShift, setOpenShift] = useState<ShiftItem | null>(null);
+  const [trips, setTrips] = useState<TripItem[]>([]);
+  const [vehicles, setVehicles] = useState<VehicleItem[]>([]);
+  const [rankStops, setRankStops] = useState<StopItem[]>([]);
+  const [vehicleId, setVehicleId] = useState("");
+  const [rankStopId, setRankStopId] = useState("");
+  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  // Manifest state
+  const [manifestTripId, setManifestTripId] = useState<string | null>(null);
+  const [manifest, setManifest] = useState<TripManifestResponse | null>(null);
+
+  // Boarding pass / ride code verifier
+  const [codeInput, setCodeInput] = useState("");
+  const [verifyResult, setVerifyResult] = useState<VerifyRideCodeResponse | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+
+  const canViewVehicles = hasPermission(user, "vehicles:view");
+  const canManageNetwork = hasPermission(user, "network:manage");
+
+  const refresh = useCallback(async () => {
+    if (!user) return;
+    const [shiftRes, tripRes] = await Promise.all([
+      listMyShifts(1, 5, true),
+      listMyTrips(1, 20),
+    ]);
+    if (shiftRes.ok) {
+      setOpenShift(shiftRes.data.items[0] ?? null);
+    }
+    if (tripRes.ok) {
+      setTrips(tripRes.data.items);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    Promise.all([listMyShifts(1, 5, true), listMyTrips(1, 20)]).then(([shiftRes, tripRes]) => {
+      if (!active) return;
+      if (shiftRes.ok) setOpenShift(shiftRes.data.items[0] ?? null);
+      if (tripRes.ok) setTrips(tripRes.data.items);
+    });
+
+    if (canViewVehicles) {
+      listVehicles(1, 50).then((v) => {
+        if (active && v.ok) {
+          setVehicles(v.data.items);
+          if (v.data.items[0]) setVehicleId((cur) => cur || v.data.items[0].id);
+        }
+      });
+    }
+
+    if (canManageNetwork) {
+      listStops().then((s) => {
+        if (active && s.ok) {
+          const ranks = s.data.items.filter((stop) => stop.isRank);
+          setRankStops(ranks);
+          if (ranks[0]) setRankStopId((cur) => cur || ranks[0].id);
+        }
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [user, canViewVehicles, canManageNetwork]);
+
+  const activeTrip =
+    trips.find((t) => t.status === "IN_PROGRESS") ??
+    trips.find((t) => t.status === "SCHEDULED") ??
+    null;
+
+  async function onCheckIn(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    const res = await checkInShift({
+      vehicleId: vehicleId.trim(),
+      rankStopId: rankStopId || null,
+    });
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: "Shift started. You are checked in." });
+    refresh();
+  }
+
+  async function onCheckOut() {
+    if (!openShift) return;
+    setMsg(null);
+    const res = await checkOutShift(openShift.id);
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: "Shift closed. Drive safe." });
+    setOpenShift(null);
+    refresh();
+  }
+
+  async function onTripAction(action: "start" | "complete", tripId: string) {
+    setMsg(null);
+    const res = action === "start" ? await startTrip(tripId) : await completeTrip(tripId);
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: action === "start" ? "Trip departed." : "Trip completed." });
+    refresh();
+  }
+
+  async function onToggleManifest(tripId: string) {
+    if (manifestTripId === tripId) {
+      setManifestTripId(null);
+      setManifest(null);
+      return;
+    }
+    setMsg(null);
+    const res = await getTripManifest(tripId);
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setManifestTripId(tripId);
+    setManifest(res.data);
+  }
+
+  async function onVerifyCode(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    setVerifyResult(null);
+    setVerifyBusy(true);
+    const res = await verifyRideCode({
+      code: codeInput.trim(),
+      tripId: activeTrip?.id ?? null,
+      markBoarded: true,
+    });
+    setVerifyBusy(false);
+
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+
+    setVerifyResult(res.data);
+    setCodeInput("");
+    if (manifestTripId && res.data.tripId === manifestTripId) {
+      const m = await getTripManifest(manifestTripId);
+      if (m.ok) setManifest(m.data);
+    }
+  }
+
+  return (
+    <AppShell scopeLabel="Driver console" nav={nav} user={user}>
+      <div className={styles.pageHead}>
+        <div>
+          <h1 className={styles.pageTitle}>Driver console</h1>
+          <p className={styles.pageSub}>
+            Manage your shift, depart or complete assigned trips, and verify passenger boarding passes.
+          </p>
+        </div>
+        <button type="button" className={styles.btnSecondary} onClick={refresh}>
+          Refresh
+        </button>
+      </div>
+
+      {msg ? (
+        <div
+          className={`${styles.alert} ${msg.kind === "ok" ? styles.alertOk : styles.alertError}`}
+          role={msg.kind === "err" ? "alert" : "status"}
+        >
+          {msg.text}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className={styles.empty}>Loading driver console…</div>
+      ) : (
+        <div className={driverStyles.consoleGrid}>
+          <section className={styles.card} aria-labelledby="driver-shift-title">
+            <div className={styles.cardTitle}>
+              <h2 id="driver-shift-title">Current shift</h2>
+              <span className={styles.badge}>{openShift ? "ON SHIFT" : "OFF SHIFT"}</span>
+            </div>
+
+            {openShift ? (
+              <div className={driverStyles.tripCard}>
+                <p>
+                  Checked in at <strong>{formatDateTime(openShift.startedAtUtc)}</strong>
+                </p>
+                <p className={styles.pageSub}>
+                  Rank stop: <span className={styles.mono}>{openShift.rankStopCode ?? "Main rank"}</span>
+                </p>
+                <button
+                  type="button"
+                  className={`${styles.btnDanger} ${driverStyles.bigBtn}`}
+                  onClick={onCheckOut}
+                >
+                  End shift (Check out)
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={onCheckIn}>
+                <div className={styles.formGrid}>
+                  <div className={`${styles.field} ${styles.fieldFull}`}>
+                    <label className={styles.label} htmlFor="drv-vehicle">
+                      Vehicle
+                    </label>
+                    {vehicles.length > 0 ? (
+                      <select
+                        id="drv-vehicle"
+                        className={styles.select}
+                        value={vehicleId}
+                        onChange={(e) => setVehicleId(e.target.value)}
+                        required
+                      >
+                        {vehicles.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.code} · {v.plateNumber} ({v.category})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        id="drv-vehicle"
+                        className={`${styles.input} ${styles.mono}`}
+                        placeholder="Vehicle UUID"
+                        value={vehicleId}
+                        onChange={(e) => setVehicleId(e.target.value)}
+                        required
+                      />
+                    )}
+                  </div>
+
+                  {rankStops.length > 0 ? (
+                    <div className={`${styles.field} ${styles.fieldFull}`}>
+                      <label className={styles.label} htmlFor="drv-rank">
+                        Rank stop (optional)
+                      </label>
+                      <select
+                        id="drv-rank"
+                        className={styles.select}
+                        value={rankStopId}
+                        onChange={(e) => setRankStopId(e.target.value)}
+                      >
+                        <option value="">Any rank</option>
+                        {rankStops.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.code} · {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className={styles.formActions}>
+                  <button type="submit" className={`${styles.btnPrimary} ${driverStyles.bigBtn}`}>
+                    Start shift (Check in)
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+
+          <section className={styles.card} aria-labelledby="driver-verify-title">
+            <div className={styles.cardTitle}>
+              <h2 id="driver-verify-title">Board passenger (QR / Ride code)</h2>
+            </div>
+            <p className={styles.pageSub}>
+              Enter the passenger&apos;s ride code or scan their QR boarding pass to verify and mark them boarded.
+            </p>
+            <form onSubmit={onVerifyCode} style={{ marginTop: "1rem" }}>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="drv-code">
+                  Ride code or QR payload
+                </label>
+                <input
+                  id="drv-code"
+                  className={`${styles.input} ${styles.mono}`}
+                  placeholder="RIDE-8812 or KECAS|BKG-...|RIDE-..."
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value)}
+                  required
+                />
+              </div>
+              <div className={styles.formActions}>
+                <button
+                  type="submit"
+                  className={`${styles.btnPrimary} ${driverStyles.bigBtn}`}
+                  disabled={verifyBusy}
+                >
+                  {verifyBusy ? "Checking…" : "Verify & Board"}
+                </button>
+              </div>
+            </form>
+
+            {verifyResult ? (
+              <div
+                className={`${styles.alert} ${verifyResult.valid ? styles.alertOk : styles.alertError}`}
+                role="status"
+                style={{ marginTop: "1rem" }}
+              >
+                <div>
+                  <strong>{verifyResult.valid ? "Pass verified" : "Pass not valid"}</strong> —{" "}
+                  {verifyResult.passengerName} ({verifyResult.partySize} seat
+                  {verifyResult.partySize === 1 ? "" : "s"})
+                </div>
+                <div className={styles.mono} style={{ marginTop: "0.25rem", fontSize: "0.8125rem" }}>
+                  {verifyResult.bookingCode} · {verifyResult.rideCode ?? "—"} · {verifyResult.status}
+                  {verifyResult.boardedNow ? " · Boarded now" : ""}
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          <section className={styles.card} style={{ gridColumn: "1 / -1" }} aria-labelledby="driver-trips-title">
+            <div className={styles.cardTitle}>
+              <h2 id="driver-trips-title">My assigned trips ({trips.length})</h2>
+            </div>
+
+            {trips.length === 0 ? (
+              <div className={styles.empty}>No trips assigned to you yet.</div>
+            ) : (
+              <div style={{ display: "grid", gap: "0.875rem" }}>
+                {trips.map((t) => {
+                  const isActive = t.status === "IN_PROGRESS" || t.status === "SCHEDULED";
+                  return (
+                    <div
+                      key={t.id}
+                      className={`${driverStyles.tripCard} ${t.status === "IN_PROGRESS" ? driverStyles.tripCardActive : ""}`}
+                    >
+                      <div className={driverStyles.tripHeader}>
+                        <div>
+                          <span className={styles.mono} style={{ fontWeight: 600 }}>
+                            {t.tripCode}
+                          </span>{" "}
+                          · <strong>{t.routeCode}</strong>
+                          {t.vehicleCode ? ` · ${t.vehicleCode}` : ""}
+                        </div>
+                        <span className={styles.badge}>{t.status}</span>
+                      </div>
+
+                      <div className={styles.pageSub} style={{ margin: 0 }}>
+                        {formatDateTime(t.startsAtUtc)} → {formatDateTime(t.endsAtUtc)}
+                      </div>
+
+                      <div className={styles.btnRow}>
+                        {t.status === "SCHEDULED" ? (
+                          <button
+                            type="button"
+                            className={styles.btnPrimary}
+                            onClick={() => onTripAction("start", t.id)}
+                          >
+                            Depart trip
+                          </button>
+                        ) : null}
+                        {t.status === "IN_PROGRESS" ? (
+                          <button
+                            type="button"
+                            className={styles.btnPrimary}
+                            onClick={() => onTripAction("complete", t.id)}
+                          >
+                            Complete trip
+                          </button>
+                        ) : null}
+                        {isActive || t.status === "COMPLETED" ? (
+                          <button
+                            type="button"
+                            className={styles.btnSecondary}
+                            onClick={() => onToggleManifest(t.id)}
+                          >
+                            {manifestTripId === t.id ? "Hide manifest" : "Passenger manifest"}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {manifestTripId === t.id && manifest ? (
+                        <div className={driverStyles.manifestList} role="region" aria-label="Trip passenger manifest">
+                          <div style={{ fontWeight: 600, fontSize: "0.875rem" }}>
+                            Confirmed seats: {manifest.confirmedSeats} · Bookings: {manifest.items.length}
+                          </div>
+                          {manifest.items.length === 0 ? (
+                            <p className={styles.pageSub} style={{ margin: 0 }}>
+                              No passenger bookings on this trip yet.
+                            </p>
+                          ) : (
+                            manifest.items.map((item) => (
+                              <div key={item.bookingId} className={driverStyles.manifestRow}>
+                                <div>
+                                  <strong>{item.passengerName}</strong> ({item.partySize} seat
+                                  {item.partySize === 1 ? "" : "s"})
+                                  <div className={styles.mono} style={{ fontSize: "0.75rem" }}>
+                                    {item.bookingCode} · Ride: {item.rideCode ?? "—"}
+                                  </div>
+                                </div>
+                                <span className={styles.badge}>{item.status}</span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </AppShell>
+  );
+}

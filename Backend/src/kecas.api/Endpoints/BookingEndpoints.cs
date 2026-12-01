@@ -9,6 +9,7 @@ using kecas.application.bookings.ListBookings;
 using kecas.application.bookings.ListBookableTrips;
 using kecas.application.bookings.NoShowBooking;
 using kecas.application.bookings.RejectBooking;
+using kecas.application.bookings.VerifyRideCode;
 using kecas.domain.abstractions;
 using kecas.domain.bookings;
 using MediatR;
@@ -116,6 +117,33 @@ public static class BookingEndpoints
         })
         .RequireSession()
         .Produces(StatusCodes.Status200OK);
+
+        // Driver or bookings:manage staff verifies a ride code / QR payload and optionally boards.
+        group.MapPost("/verify-ride-code", async (
+            VerifyRideCodeRequest request,
+            ISender sender,
+            HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = RequirePermissionFilter.Principal(http);
+            var result = await sender.Send(
+                new VerifyRideCodeCommand(
+                    actor.Id,
+                    actor.Permissions,
+                    request.Code,
+                    request.TripId,
+                    request.MarkBoarded),
+                cancellationToken);
+
+            return result.IsSuccess
+                ? Results.Ok(result.Value)
+                : BookingEndpoints.ErrorToProblem(result.Error);
+        })
+        .RequireSession()
+        .Produces<VerifyRideCodeResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         // FR-17 / §7.4 step 4: lock the trip row, check BR-09 capacity, confirm.
         group.MapPost("/{id:guid}/confirm", async (
@@ -238,3 +266,5 @@ public sealed record CreateBookingRequest(
 public sealed record RejectBookingRequest(string? Reason);
 
 public sealed record NoShowBookingRequest(string? Reason);
+
+public sealed record VerifyRideCodeRequest(string Code, Guid? TripId = null, bool MarkBoarded = false);

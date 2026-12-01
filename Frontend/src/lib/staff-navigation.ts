@@ -7,11 +7,14 @@ import { staffCapabilities } from "./staff-access.ts";
 
 export function staffNavigationFor(
   permissions: readonly string[],
+  roles: readonly string[] = [],
 ): StaffNavigationItem[] {
   const access = staffCapabilities(permissions);
+  const isDriver = roles.some((r) => r.toUpperCase() === "DRIVER");
 
   return [
     { href: "/app", label: "Overview" },
+    ...(isDriver ? [{ href: "/app/driver", label: "Driver console" }] : []),
     { href: "/app/dispatch", label: "Trips & shifts" },
     ...(access.canManageBookings || access.canRecordPayments
       ? [{ href: "/app/bookings", label: "Bookings & payments" }]

@@ -38,7 +38,9 @@ public sealed class CsrfMiddleware(RequestDelegate next)
             StringComparer.OrdinalIgnoreCase)
             && context.Request.Path.StartsWithSegments("/api")
             && !context.Request.Path.StartsWithSegments("/api/v1/auth/login")
-            && !context.Request.Path.StartsWithSegments("/api/v1/auth/register");
+            && !context.Request.Path.StartsWithSegments("/api/v1/auth/register")
+            && !context.Request.Path.StartsWithSegments("/api/v1/auth/forgot-password")
+            && !context.Request.Path.StartsWithSegments("/api/v1/auth/reset-password");
 
         if (requiresToken)
         {

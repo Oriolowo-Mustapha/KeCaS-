@@ -3,6 +3,7 @@ namespace kecas.api.Endpoints;
 using kecas.application.abstractions.messaging;
 using kecas.application.auth.CurrentUser;
 using kecas.application.users;
+using kecas.application.users.ActivateUser;
 using kecas.application.users.CreateUser;
 using kecas.application.users.DeactivateUser;
 using kecas.application.users.ListUsers;
@@ -101,6 +102,25 @@ public static class UserEndpoints
         {
             var actor = RequirePermissionFilter.Principal(http);
             var result = await sender.Send(new DeactivateUserCommand(actor.Id, id), cancellationToken);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : VehicleEndpoints.ErrorToProblem(result.Error);
+        })
+        .RequirePermission("users:manage")
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapPost("/{id:guid}/activate", async (
+            Guid id,
+            ISender sender,
+            HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = RequirePermissionFilter.Principal(http);
+            var result = await sender.Send(new ActivateUserCommand(actor.Id, id), cancellationToken);
             return result.IsSuccess
                 ? Results.NoContent()
                 : VehicleEndpoints.ErrorToProblem(result.Error);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getMe, login } from "@/lib/app-api";
 import styles from "./signin.module.css";
@@ -104,9 +105,14 @@ export function SignInForm({ route, seats }: Props) {
         </div>
 
         <div className={styles.field}>
-          <label className={styles.label} htmlFor="signin-password">
-            Password
-          </label>
+          <div className={styles.labelRow}>
+            <label className={styles.label} htmlFor="signin-password">
+              Password
+            </label>
+            <Link href="/forgot-password" className={styles.forgotLink}>
+              Forgot password?
+            </Link>
+          </div>
           <input
             id="signin-password"
             type="password"

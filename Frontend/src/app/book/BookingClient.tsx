@@ -3,8 +3,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app/AppShell";
+import { QrCodeSvg } from "@/components/QrCodeSvg";
 import { RouteSequence } from "@/components/RouteSequence";
 import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
+import { buildBoardingPassPayload } from "@/lib/qr-svg";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
   cancelBooking,
@@ -54,6 +56,8 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
   const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
+  const [passBooking, setPassBooking] = useState<BookingItem | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   // Booking form state
   const [routeCode, setRouteCode] = useState(
@@ -445,17 +449,30 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                       <td className={styles.num}>{b.partySize}</td>
                       <td>{formatDateTime(b.createdAtUtc)}</td>
                       <td>
-                        {canCancelBooking(b.status) ? (
-                          <button
-                            type="button"
-                            className={styles.btnDanger}
-                            onClick={() => onCancel(b.id)}
-                          >
-                            Cancel
-                          </button>
-                        ) : (
-                          "—"
-                        )}
+                        <div className={styles.btnRow}>
+                          {b.status === "CONFIRMED" && b.rideCode ? (
+                            <button
+                              type="button"
+                              className={styles.btnSecondary}
+                              onClick={() => {
+                                setPassBooking(b);
+                                setCopiedCode(false);
+                              }}
+                            >
+                              Boarding pass
+                            </button>
+                          ) : null}
+                          {canCancelBooking(b.status) ? (
+                            <button
+                              type="button"
+                              className={styles.btnDanger}
+                              onClick={() => onCancel(b.id)}
+                            >
+                              Cancel
+                            </button>
+                          ) : null}
+                          {!(b.status === "CONFIRMED" && b.rideCode) && !canCancelBooking(b.status) ? "—" : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -463,6 +480,58 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
               </table>
             </div>
           )}
+
+          {passBooking && passBooking.rideCode ? (
+            <div className={styles.boardingPass} role="region" aria-label="Digital boarding pass">
+              <div className={styles.boardingPassQr}>
+                <QrCodeSvg
+                  value={buildBoardingPassPayload(passBooking.bookingCode, passBooking.rideCode)}
+                  size={160}
+                  label={`QR boarding pass for ${passBooking.bookingCode}`}
+                />
+              </div>
+              <div className={styles.boardingPassMeta}>
+                <div className={styles.cardTitle}>
+                  <span>Digital boarding pass</span>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => setPassBooking(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className={styles.rideCodeBig}>{passBooking.rideCode}</div>
+                <p>
+                  Booking <span className={styles.mono}>{passBooking.bookingCode}</span> ·{" "}
+                  <strong>{passBooking.partySize}</strong> seat{passBooking.partySize === 1 ? "" : "s"} ·{" "}
+                  <span className={statusBadgeClass(passBooking.status)}>{passBooking.status}</span>
+                </p>
+                <p className={styles.pageSub}>
+                  Show this QR code or ride code to your driver or rank operator when boarding.
+                </p>
+                <div className={styles.btnRow}>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(passBooking.rideCode ?? "");
+                      setCopiedCode(true);
+                    }}
+                  >
+                    {copiedCode ? "Ride code copied" : "Copy ride code"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => window.print()}
+                  >
+                    Print pass
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

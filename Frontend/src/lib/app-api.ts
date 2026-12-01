@@ -188,6 +188,48 @@ export interface AvailabilityResponse {
   total: number;
 }
 
+export interface ForgotPasswordResponse {
+  message: string;
+  devResetToken?: string;
+  devResetUrl?: string;
+}
+
+export interface TripManifestItem {
+  bookingId: string;
+  bookingCode: string;
+  rideCode: string | null;
+  passengerName: string;
+  partySize: number;
+  status: string;
+  createdAtUtc: string;
+}
+
+export interface TripManifestResponse {
+  tripId: string;
+  tripCode: string;
+  routeCode: string;
+  status: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  confirmedSeats: number;
+  items: TripManifestItem[];
+}
+
+export interface VerifyRideCodeResponse {
+  valid: boolean;
+  bookingId: string;
+  bookingCode: string;
+  rideCode: string | null;
+  passengerName: string;
+  partySize: number;
+  status: string;
+  tripId: string;
+  tripCode: string;
+  routeCode: string;
+  startsAtUtc: string;
+  boardedNow: boolean;
+}
+
 // ── Auth ──
 export const register = (body: {
   fullName: string;
@@ -217,6 +259,20 @@ export const changePassword = (currentPassword: string, newPassword: string) =>
   apiFetch<void>("/api/v1/auth/change-password", {
     method: "POST",
     body: { currentPassword, newPassword },
+  });
+
+export const forgotPassword = (email: string) =>
+  apiFetch<ForgotPasswordResponse>("/api/v1/auth/forgot-password", {
+    method: "POST",
+    body: { email },
+    skipCsrf: true,
+  });
+
+export const resetPassword = (token: string, newPassword: string) =>
+  apiFetch<void>("/api/v1/auth/reset-password", {
+    method: "POST",
+    body: { token, newPassword },
+    skipCsrf: true,
   });
 
 // ── Public ──
@@ -288,6 +344,16 @@ export const noShowBooking = (id: string, reason?: string) =>
     body: { reason: reason || null },
   });
 
+export const verifyRideCode = (body: {
+  code: string;
+  tripId?: string | null;
+  markBoarded?: boolean;
+}) =>
+  apiFetch<VerifyRideCodeResponse>("/api/v1/bookings/verify-ride-code", {
+    method: "POST",
+    body,
+  });
+
 // ── Feedback ──
 export const submitFeedback = (body: {
   tripId?: string | null;
@@ -323,6 +389,9 @@ export const listMyTrips = (page = 1, pageSize = 25, status?: string) =>
     `/api/v1/trips/mine?page=${page}&pageSize=${pageSize}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
   );
 
+export const getTripManifest = (tripId: string) =>
+  apiFetch<TripManifestResponse>(`/api/v1/trips/${tripId}/manifest`);
+
 export const createTrip = (body: {
   routeId: string;
   vehicleId: string;
@@ -350,6 +419,11 @@ export const cancelTrip = (id: string, reason: string) =>
 export const listShifts = (page = 1, pageSize = 25, openOnly?: boolean) =>
   apiFetch<Paged<ShiftItem>>(
     `/api/v1/shifts?page=${page}&pageSize=${pageSize}${openOnly !== undefined ? `&openOnly=${openOnly}` : ""}`,
+  );
+
+export const listMyShifts = (page = 1, pageSize = 25, openOnly?: boolean) =>
+  apiFetch<Paged<ShiftItem>>(
+    `/api/v1/shifts/mine?page=${page}&pageSize=${pageSize}${openOnly !== undefined ? `&openOnly=${openOnly}` : ""}`,
   );
 
 export const checkInShift = (body: {
@@ -468,8 +542,28 @@ export const listAuditEvents = (page = 1, pageSize = 25, entityType?: string) =>
 export const listUsers = (page = 1, pageSize = 25) =>
   apiFetch<Paged<UserItem>>(`/api/v1/users?page=${page}&pageSize=${pageSize}`);
 
+export const createUser = (body: {
+  fullName: string;
+  email: string;
+  phone?: string | null;
+  password: string;
+  roles: string[];
+}) => apiFetch<{ id: string }>("/api/v1/users", { method: "POST", body });
+
+export const updateUser = (
+  id: string,
+  body: {
+    fullName?: string | null;
+    phone?: string | null;
+    roles?: string[] | null;
+  },
+) => apiFetch<void>(`/api/v1/users/${id}`, { method: "PATCH", body });
+
 export const deactivateUser = (id: string) =>
   apiFetch<void>(`/api/v1/users/${id}/deactivate`, { method: "POST" });
+
+export const activateUser = (id: string) =>
+  apiFetch<void>(`/api/v1/users/${id}/activate`, { method: "POST" });
 
 export function hasPermission(user: UserSession | null, perm: string): boolean {
   if (!user) return false;

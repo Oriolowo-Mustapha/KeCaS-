@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<IReportQueries, ReportQueries>();
 
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+        services.AddSingleton<IPasswordResetTokenService, HmacPasswordResetTokenService>();
         services.AddSingleton<IDateTimeProvider, DateTimeProvider>();
 
         // The stale-shift guard (§5.1): closes shifts left open too long.

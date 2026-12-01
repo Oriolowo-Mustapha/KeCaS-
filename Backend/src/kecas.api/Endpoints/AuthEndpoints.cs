@@ -3,9 +3,11 @@ namespace kecas.api.Endpoints;
 using kecas.application.abstractions.messaging;
 using kecas.application.auth.ChangePassword;
 using kecas.application.auth.CurrentUser;
+using kecas.application.auth.ForgotPassword;
 using kecas.application.auth.Login;
 using kecas.application.auth.Logout;
 using kecas.application.auth.Register;
+using kecas.application.auth.ResetPassword;
 using MediatR;
 
 /// <summary>
@@ -151,6 +153,57 @@ public static class AuthEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status422UnprocessableEntity);
 
+        group.MapPost("/forgot-password", async (
+            ForgotPasswordRequest request,
+            ISender sender,
+            IHostEnvironment env,
+            IConfiguration config,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await sender.Send(new ForgotPasswordCommand(request.Email), cancellationToken);
+            if (result.IsFailure)
+            {
+                return VehicleEndpoints.ErrorToProblem(result.Error);
+            }
+
+            var returnToken = env.IsDevelopment() || config.GetValue<bool>("Auth:ReturnResetTokenInResponse");
+            if (returnToken && !string.IsNullOrEmpty(result.Value.ResetToken))
+            {
+                return Results.Ok(new
+                {
+                    message = result.Value.Message,
+                    devResetToken = result.Value.ResetToken,
+                    devResetUrl = $"/reset-password?token={Uri.EscapeDataString(result.Value.ResetToken)}",
+                });
+            }
+
+            return Results.Ok(new { message = result.Value.Message });
+        })
+        .AllowAnonymous()
+        .RequireRateLimiting("auth-reset")
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status429TooManyRequests);
+
+        group.MapPost("/reset-password", async (
+            ResetPasswordRequest request,
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await sender.Send(
+                new ResetPasswordCommand(request.Token, request.NewPassword),
+                cancellationToken);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : VehicleEndpoints.ErrorToProblem(result.Error);
+        })
+        .AllowAnonymous()
+        .RequireRateLimiting("auth-reset")
+        .Produces(StatusCodes.Status204NoContent)
+        .Produces(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status422UnprocessableEntity)
+        .Produces(StatusCodes.Status429TooManyRequests);
+
         return app;
     }
 
@@ -189,3 +242,7 @@ public static class AuthEndpoints
 public sealed record RegisterRequest(string FullName, string Email, string Password, string? Phone);
 
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+public sealed record ForgotPasswordRequest(string Email);
+
+public sealed record ResetPasswordRequest(string Token, string NewPassword);

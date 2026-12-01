@@ -54,3 +54,10 @@ test("operator sees fleet, check-in, payments, and reports without privileged pa
 test("driver without management permissions gets self-service navigation only", () => {
   assert.deepEqual(labels([]), ["Overview", "Trips & shifts", "Passenger desk"]);
 });
+
+test("driver role includes dedicated Driver console link", () => {
+  assert.deepEqual(
+    staffNavigationFor([], ["DRIVER"]).map((item) => item.label),
+    ["Overview", "Driver console", "Trips & shifts", "Passenger desk"],
+  );
+});

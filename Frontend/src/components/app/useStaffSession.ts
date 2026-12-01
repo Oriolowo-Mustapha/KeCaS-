@@ -26,7 +26,7 @@ export function useStaffSession() {
     };
   }, [router]);
 
-  const nav = staffNavigationFor(user?.permissions ?? []);
+  const nav = staffNavigationFor(user?.permissions ?? [], user?.roles ?? []);
 
   return { user, loading, nav };
 }
