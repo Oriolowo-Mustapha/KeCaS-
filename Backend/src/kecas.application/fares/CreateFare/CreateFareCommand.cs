@@ -15,4 +15,5 @@ public sealed record CreateFareCommand(
     int AmountKobo,
     DateOnly EffectiveFrom,
     bool PublishImmediately = false,
-    bool CanApproveFares = false) : ICommand<Guid>;
+    bool CanApproveFares = false,
+    string? LocationLabel = null) : ICommand<Guid>;

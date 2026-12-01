@@ -74,7 +74,7 @@ internal sealed class CreateBachsCheckoutCommandHandler(
                 kecas.domain.common.VehicleCategory.Shuttle => kecas.domain.network.RouteCategory.Shuttle,
                 _ => kecas.domain.network.RouteCategory.Keke,
             };
-            var catFare = await fareRepository.FindPublishedForCategoryAsync(routeCategory, cancellationToken);
+            var catFare = await fareRepository.FindPublishedForCategoryAsync(routeCategory, null, cancellationToken);
             unitFareKobo = catFare?.Amount.AmountInKobo;
         }
 

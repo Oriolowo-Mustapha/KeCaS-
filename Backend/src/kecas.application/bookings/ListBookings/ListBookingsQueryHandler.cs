@@ -55,7 +55,7 @@ internal sealed class ListBookingsQueryHandler(
         }
 
         var publishedCategoryFares = (await fareRepository.ListPublishedAsync(cancellationToken))
-            .Where(f => f.RouteId is null && f.FromZoneId is null && f.ToZoneId is null && f.Category.HasValue)
+            .Where(f => f.RouteId is null && f.FromZoneId is null && f.ToZoneId is null && f.LocationLabel is null && f.Category.HasValue)
             .ToDictionary(f => f.Category!.Value.ToString().ToUpperInvariant(), f => f.Amount.AmountInKobo);
 
         var items = bookings

@@ -81,7 +81,7 @@ internal sealed class CreateTripCommandHandler(
                 VehicleCategory.Shuttle => RouteCategory.Shuttle,
                 _ => RouteCategory.Keke,
             };
-            var categoryFare = await fareRepository.FindPublishedForCategoryAsync(routeCategory, cancellationToken);
+            var categoryFare = await fareRepository.FindPublishedForCategoryAsync(routeCategory, null, cancellationToken);
             resolvedFareKobo = categoryFare?.Amount.AmountInKobo;
         }
 

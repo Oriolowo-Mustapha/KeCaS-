@@ -73,11 +73,14 @@ internal sealed class AutoAssignBookingCommandHandler(
         }
 
         var targetRouteCategory = MapVehicleToRouteCategory(targetCategory.Value);
-        var categoryFare = await fareRepository.FindPublishedForCategoryAsync(targetRouteCategory, cancellationToken);
+        var locationFare = !string.IsNullOrWhiteSpace(command.DestinationLocation)
+            ? await fareRepository.FindPublishedForCategoryAsync(targetRouteCategory, command.DestinationLocation, cancellationToken)
+            : null;
+        var categoryFare = await fareRepository.FindPublishedForCategoryAsync(targetRouteCategory, null, cancellationToken);
         var routeFare = route is not null
             ? await fareRepository.FindPublishedForScopeAsync(route.Id, null, null, cancellationToken)
             : null;
-        var defaultFareKobo = categoryFare?.Amount.AmountInKobo ?? routeFare?.Amount.AmountInKobo;
+        var defaultFareKobo = locationFare?.Amount.AmountInKobo ?? categoryFare?.Amount.AmountInKobo ?? routeFare?.Amount.AmountInKobo;
 
         var activeTrips = await tripRepository.ListActiveTripsAsync(nowUtc, cancellationToken);
 
@@ -362,7 +365,9 @@ internal sealed class AutoAssignBookingCommandHandler(
                 newTrip.Id,
                 newTrip.TripCode,
                 route?.Code ?? $"{selectedVehicle.Category.ToStorageValue()} PARK",
-                route?.Name ?? $"Park Dispatch ({selectedVehicle.Category.ToStorageValue()})",
+                route?.Name ?? (!string.IsNullOrWhiteSpace(command.DestinationLocation)
+                    ? $"{selectedVehicle.Category.ToStorageValue()} → {command.DestinationLocation.Trim()}"
+                    : $"Park Dispatch ({selectedVehicle.Category.ToStorageValue()})"),
                 selectedVehicle.Code.Value,
                 selectedVehicle.PlateNumber.Value,
                 selectedVehicle.Category.ToStorageValue(),
@@ -456,7 +461,9 @@ internal sealed class AutoAssignBookingCommandHandler(
             candidate.Id,
             candidate.TripCode,
             route?.Code ?? $"{vehicle.Category.ToStorageValue()} PARK",
-            route?.Name ?? $"Park Dispatch ({vehicle.Category.ToStorageValue()})",
+            route?.Name ?? (!string.IsNullOrWhiteSpace(command.DestinationLocation)
+                ? $"{vehicle.Category.ToStorageValue()} → {command.DestinationLocation.Trim()}"
+                : $"Park Dispatch ({vehicle.Category.ToStorageValue()})"),
             vehicle.Code.Value,
             vehicle.PlateNumber.Value,
             vehicle.Category.ToStorageValue(),

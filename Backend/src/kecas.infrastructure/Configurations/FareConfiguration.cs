@@ -109,6 +109,10 @@ internal sealed class FareConfiguration : IEntityTypeConfiguration<Fare>
 
         builder.Property(f => f.SupersedesId);
 
+        builder.Property(f => f.LocationLabel)
+            .HasColumnName("location_label")
+            .HasMaxLength(80);
+
         builder.HasOne<Fare>()
             .WithMany()
             .HasForeignKey(f => f.SupersedesId);
@@ -127,7 +131,12 @@ internal sealed class FareConfiguration : IEntityTypeConfiguration<Fare>
         builder.HasIndex(f => f.Category)
             .HasDatabaseName("ix_fares_category_published")
             .IsUnique()
-            .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL");
+            .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL AND \"location_label\" IS NULL");
+
+        builder.HasIndex(f => new { f.Category, f.LocationLabel })
+            .HasDatabaseName("ix_fares_category_location_published")
+            .IsUnique()
+            .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL AND \"location_label\" IS NOT NULL");
 
         builder.HasIndex(f => f.Status);
     }

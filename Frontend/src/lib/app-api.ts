@@ -90,6 +90,11 @@ export interface LoadingVehicleItem {
   fareKobo: number | null;
 }
 
+export interface LocationFareItem {
+  location: string;
+  fareKobo: number;
+}
+
 export interface VehicleBoardClassItem {
   category: "KEKE" | "CAB" | "SHUTTLE";
   label: string;
@@ -97,6 +102,7 @@ export interface VehicleBoardClassItem {
   fareKobo: number | null;
   freeVehiclesInQueue: number;
   loadingVehicles: LoadingVehicleItem[];
+  locationFares?: LocationFareItem[];
 }
 
 export interface RouteQueueItem {
@@ -205,6 +211,7 @@ export interface FareAdminItem {
   proposedBy: string;
   approvedBy: string | null;
   approvedAtUtc: string | null;
+  locationLabel?: string | null;
 }
 
 export interface NoticeAdminItem {
@@ -446,6 +453,7 @@ export const autoAssignBooking = (body: {
   dropoffStopId?: string | null;
   preferredTripId?: string | null;
   scheduledForUtc?: string | null;
+  destinationLocation?: string | null;
 }) =>
   apiFetch<AutoAssignBookingResponse>("/api/v1/bookings/assign", {
     method: "POST",
@@ -596,12 +604,12 @@ export const listVehicles = (page = 1, pageSize = 50) =>
   apiFetch<Paged<VehicleItem>>(`/api/v1/vehicles?page=${page}&pageSize=${pageSize}`);
 
 export const createVehicle = (body: {
-  code: string;
+  code?: string | null;
   plateNumber: string;
   category: "KEKE" | "CAB" | "SHUTTLE";
   capacity: number;
-  operatorId: string;
-}) => apiFetch<{ id: string }>("/api/v1/vehicles", { method: "POST", body });
+  operatorId?: string | null;
+}) => apiFetch<{ id: string; code?: string }>("/api/v1/vehicles", { method: "POST", body });
 
 export const changeVehicleStatus = (id: string, status: string, reason: string) =>
   apiFetch<void>(`/api/v1/vehicles/${id}/status`, {
@@ -614,7 +622,7 @@ export const listDrivers = (page = 1, pageSize = 50) =>
 
 export const createDriver = (body: {
   userId?: string | null;
-  operatorId: string;
+  operatorId?: string | null;
   licenceNumber: string;
   licenceExpiry: string;
 }) => apiFetch<{ id: string }>("/api/v1/drivers", { method: "POST", body });
@@ -669,6 +677,7 @@ export const proposeFare = (body: {
   effectiveFrom: string;
   effectiveTo?: string | null;
   publishImmediately?: boolean;
+  locationLabel?: string | null;
 }) => apiFetch<{ id: string }>("/api/v1/fares", { method: "POST", body });
 
 export const submitFare = (id: string) =>

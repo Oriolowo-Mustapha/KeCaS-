@@ -98,7 +98,7 @@ public static class DriverEndpoints
 
 public sealed record CreateDriverRequest(
     Guid? UserId,
-    Guid OperatorId,
+    Guid? OperatorId,
     string LicenceNumber,
     DateOnly LicenceExpiry);
 

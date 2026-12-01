@@ -9,9 +9,6 @@ internal sealed class CreateDriverCommandValidator : AbstractValidator<CreateDri
         RuleFor(c => c.ActorId)
             .NotEmpty();
 
-        RuleFor(c => c.OperatorId)
-            .NotEmpty();
-
         RuleFor(c => c.LicenceNumber)
             .NotEmpty()
             .MaximumLength(50);

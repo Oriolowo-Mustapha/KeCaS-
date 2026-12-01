@@ -50,15 +50,32 @@ internal sealed class FareRepository(ApplicationDbContext context) : IFareReposi
 
     public Task<Fare?> FindPublishedForCategoryAsync(
         kecas.domain.network.RouteCategory category,
-        CancellationToken cancellationToken = default) =>
-        context.Fares
-            .FirstOrDefaultAsync(
+        string? locationLabel = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(locationLabel))
+        {
+            return context.Fares.FirstOrDefaultAsync(
                 f => f.Status == FareStatus.Published
                     && f.RouteId == null
                     && f.FromZoneId == null
                     && f.ToZoneId == null
-                    && f.Category == category,
+                    && f.Category == category
+                    && f.LocationLabel == null,
                 cancellationToken);
+        }
+
+        var normalizedLower = locationLabel.Trim().ToLowerInvariant();
+        return context.Fares.FirstOrDefaultAsync(
+            f => f.Status == FareStatus.Published
+                && f.RouteId == null
+                && f.FromZoneId == null
+                && f.ToZoneId == null
+                && f.Category == category
+                && f.LocationLabel != null
+                && f.LocationLabel.ToLower() == normalizedLower,
+            cancellationToken);
+    }
 
     public async Task<IReadOnlyList<Fare>> ListPublishedAsync(CancellationToken cancellationToken = default)
     {

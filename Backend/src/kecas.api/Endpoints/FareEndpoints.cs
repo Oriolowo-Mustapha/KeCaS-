@@ -57,7 +57,8 @@ public static class FareEndpoints
                     request.AmountKobo,
                     request.EffectiveFrom,
                     request.PublishImmediately,
-                    canApprove),
+                    canApprove,
+                    request.LocationLabel),
                 cancellationToken);
 
             return result.IsSuccess
@@ -137,4 +138,5 @@ public sealed record CreateFareRequest(
     Guid? ToZoneId,
     int AmountKobo,
     DateOnly EffectiveFrom,
-    bool PublishImmediately = false);
+    bool PublishImmediately = false,
+    string? LocationLabel = null);

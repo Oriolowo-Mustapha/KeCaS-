@@ -199,7 +199,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
             null, RouteCategory.Cab, null, null, new Money(50000), DateOnly.FromDateTime(now), Guid.NewGuid(), now).Value;
 
         _dateTimeProvider.UtcNow.Returns(now);
-        _fareRepository.FindPublishedForCategoryAsync(RouteCategory.Cab, Arg.Any<CancellationToken>()).Returns(cabFare);
+        _fareRepository.FindPublishedForCategoryAsync(RouteCategory.Cab, null, Arg.Any<CancellationToken>()).Returns(cabFare);
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
         _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([cab]);
         _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([driver]);
@@ -267,5 +267,38 @@ public sealed class AutoAssignBookingCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(scheduledFor, result.Value.StartsAtUtc);
         Assert.Equal(scheduledFor, result.Value.BoardingDeadlineUtc);
+    }
+
+    [Fact]
+    public async Task Handle_DestinationLocation_UsesLocationFareOverrideWhenPublished()
+    {
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var keke = Vehicle.Create("KK-001", "OGN101AA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
+        var driver = Driver.Create(null, Guid.NewGuid(), "LIC-KK1", DateOnly.FromDateTime(now.AddMonths(6))).Value;
+        var normalFare = Fare.CreatePublished(
+            null, RouteCategory.Keke, null, null, new Money(15000), DateOnly.FromDateTime(now), Guid.NewGuid(), now).Value;
+        var campFare = Fare.CreatePublished(
+            null, RouteCategory.Keke, null, null, new Money(35000), DateOnly.FromDateTime(now), Guid.NewGuid(), now, "Camp Junction").Value;
+
+        _dateTimeProvider.UtcNow.Returns(now);
+        _fareRepository.FindPublishedForCategoryAsync(RouteCategory.Keke, "Camp Junction", Arg.Any<CancellationToken>())
+            .Returns(campFare);
+        _fareRepository.FindPublishedForCategoryAsync(RouteCategory.Keke, null, Arg.Any<CancellationToken>())
+            .Returns(normalFare);
+        _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
+        _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([keke]);
+        _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([driver]);
+        _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([]);
+        _tripRepository.GetLastTripEndByDriverIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, DateTime>());
+
+        var result = await CreateHandler().Handle(
+            new AutoAssignBookingCommand(Guid.NewGuid(), null, 2, VehicleCategory.Keke, DestinationLocation: "Camp Junction"),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(35000, result.Value.FarePerSeatKobo);
+        Assert.Equal(70000, result.Value.TotalFareKobo);
+        Assert.Equal("KEKE → Camp Junction", result.Value.RouteName);
     }
 }

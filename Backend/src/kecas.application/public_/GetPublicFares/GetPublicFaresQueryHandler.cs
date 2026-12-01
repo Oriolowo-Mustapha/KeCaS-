@@ -59,7 +59,8 @@ internal sealed class GetPublicFaresQueryHandler(
                 x.Fare.Amount.AmountInKobo,
                 x.Fare.EffectiveFrom,
                 x.Fare.EffectiveTo,
-                x.Fare.ApprovedAtUtc))
+                x.Fare.ApprovedAtUtc,
+                x.Fare.LocationLabel))
             .OrderBy(f => f.RouteCode, StringComparer.OrdinalIgnoreCase)
             .ThenBy(f => f.FromZoneCode, StringComparer.OrdinalIgnoreCase)
             .ToList();

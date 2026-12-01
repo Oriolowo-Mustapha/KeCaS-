@@ -43,7 +43,7 @@ internal sealed class CreateFareCommandHandler(
                 && command.Category is not null;
 
             var supersededFare = isCategoryOnly
-                ? await fareRepository.FindPublishedForCategoryAsync(command.Category!.Value, cancellationToken)
+                ? await fareRepository.FindPublishedForCategoryAsync(command.Category!.Value, command.LocationLabel, cancellationToken)
                 : await fareRepository.FindPublishedForScopeAsync(
                     command.RouteId, command.FromZoneId, command.ToZoneId, cancellationToken);
 
@@ -82,7 +82,8 @@ internal sealed class CreateFareCommandHandler(
                     new Money(command.AmountKobo),
                     command.EffectiveFrom,
                     command.ActorId,
-                    dateTimeProvider.UtcNow);
+                    dateTimeProvider.UtcNow,
+                    command.LocationLabel);
                 if (publishedResult.IsFailure)
                 {
                     await unitOfWork.RollbackTransactionAsync(cancellationToken);
@@ -133,7 +134,8 @@ internal sealed class CreateFareCommandHandler(
             command.ToZoneId,
             new Money(command.AmountKobo),
             command.EffectiveFrom,
-            command.ActorId);
+            command.ActorId,
+            command.LocationLabel);
         if (fareResult.IsFailure)
         {
             return Result.Failure<Guid>(fareResult.Error);

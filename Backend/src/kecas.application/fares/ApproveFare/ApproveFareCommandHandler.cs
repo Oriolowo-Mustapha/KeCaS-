@@ -26,7 +26,7 @@ internal sealed class ApproveFareCommandHandler(
             && fare.Category is not null;
 
         var supersededFare = isCategoryOnly
-            ? await fareRepository.FindPublishedForCategoryAsync(fare.Category!.Value, cancellationToken)
+            ? await fareRepository.FindPublishedForCategoryAsync(fare.Category!.Value, fare.LocationLabel, cancellationToken)
             : await fareRepository.FindPublishedForScopeAsync(
                 fare.RouteId, fare.FromZoneId, fare.ToZoneId, cancellationToken);
 

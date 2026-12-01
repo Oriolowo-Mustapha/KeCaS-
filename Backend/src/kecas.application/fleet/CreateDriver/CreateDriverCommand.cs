@@ -7,6 +7,6 @@ namespace kecas.application.fleet.CreateDriver;
 public sealed record CreateDriverCommand(
     Guid ActorId,
     Guid? UserId,
-    Guid OperatorId,
+    Guid? OperatorId,
     string LicenceNumber,
     DateOnly LicenceExpiry) : ICommand<Guid>;

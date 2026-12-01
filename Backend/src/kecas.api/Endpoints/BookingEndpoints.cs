@@ -60,7 +60,8 @@ public static class BookingEndpoints
                     request.PickupStopId,
                     request.DropoffStopId,
                     request.PreferredTripId,
-                    request.ScheduledForUtc),
+                    request.ScheduledForUtc,
+                    request.DestinationLocation),
                 cancellationToken);
 
             if (result.IsSuccess)
@@ -358,4 +359,5 @@ public sealed record AutoAssignBookingRequest(
     Guid? PickupStopId = null,
     Guid? DropoffStopId = null,
     Guid? PreferredTripId = null,
-    DateTime? ScheduledForUtc = null);
+    DateTime? ScheduledForUtc = null,
+    string? DestinationLocation = null);

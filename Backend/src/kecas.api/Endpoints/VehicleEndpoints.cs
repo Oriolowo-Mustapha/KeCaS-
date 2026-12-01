@@ -78,7 +78,7 @@ public static class VehicleEndpoints
             var result = await sender.Send(command, cancellationToken);
 
             return result.IsSuccess
-                ? Results.Created($"/api/v1/vehicles/{result.Value}", new { id = result.Value })
+                ? Results.Created($"/api/v1/vehicles/{result.Value.Id}", new { id = result.Value.Id, code = result.Value.Code })
                 : ErrorToProblem(result.Error);
         })
         .RequirePermission("vehicles:manage")

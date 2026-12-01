@@ -31,11 +31,12 @@ public interface IFareRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The currently PUBLISHED flat fare for a vehicle category (routeId, fromZoneId,
-    /// and toZoneId all null), if any.
+    /// The currently PUBLISHED flat fare for a vehicle category (or a specific
+    /// location override when locationLabel is provided), if any.
     /// </summary>
     Task<Fare?> FindPublishedForCategoryAsync(
         kecas.domain.network.RouteCategory category,
+        string? locationLabel = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>All PUBLISHED fares, for the public endpoint (FR-09, DD-10).</summary>

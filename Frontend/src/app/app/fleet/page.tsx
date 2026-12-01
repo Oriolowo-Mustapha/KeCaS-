@@ -35,6 +35,33 @@ import {
 } from "@/lib/app-api";
 import { FUNAAB_STOPS, findShortestCampusRoute, type VehicleClass } from "@/lib/funaab-router";
 
+function validatePlateInput(raw: string): { ok: true; normalized: string } | { ok: false; message: string } {
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) {
+    return { ok: false, message: "A plate number is required." };
+  }
+  const normalized = trimmed.replace(/[\s-]+/g, "");
+  if (!/^[A-Z0-9]+$/.test(normalized)) {
+    return {
+      ok: false,
+      message: "Plate number may only contain letters, digits, spaces, or hyphens (e.g. OGN-421-KA).",
+    };
+  }
+  if (normalized.length < 6 || normalized.length > 9) {
+    return {
+      ok: false,
+      message: "Plate number must be 6 to 9 letters and digits (e.g. OGN-421-KA).",
+    };
+  }
+  if (!/[A-Z]/.test(normalized) || !/[0-9]/.test(normalized)) {
+    return {
+      ok: false,
+      message: "Plate number must include both letters and digits (e.g. OGN-421-KA).",
+    };
+  }
+  return { ok: true, normalized };
+}
+
 export default function FleetFaresPage() {
   const { user, loading, nav } = useStaffSession({
     requiredAnyPermissions: [
@@ -65,7 +92,6 @@ export default function FleetFaresPage() {
 
   // Add vehicle form
   const [vehCategory, setVehCategory] = useState<VehicleClass>("KEKE");
-  const [vehCode, setVehCode] = useState("");
   const [vehPlate, setVehPlate] = useState("");
   const [vehCapacity, setVehCapacity] = useState("4");
   const [vehOperatorId, setVehOperatorId] = useState("");
@@ -84,6 +110,10 @@ export default function FleetFaresPage() {
     SHUTTLE: "200",
   });
   const [savingCategory, setSavingCategory] = useState<VehicleClass | null>(null);
+  const [locCategory, setLocCategory] = useState<VehicleClass>("KEKE");
+  const [locLabel, setLocLabel] = useState("");
+  const [locPrice, setLocPrice] = useState("");
+  const [savingLocFare, setSavingLocFare] = useState(false);
   const [fareCategory, setFareCategory] = useState<VehicleClass>("KEKE");
   const [fareFromZoneId, setFareFromZoneId] = useState("");
   const [fareToZoneId, setFareToZoneId] = useState("");
@@ -154,6 +184,8 @@ export default function FleetFaresPage() {
       listVehicles(1, 50).then((v) => {
         if (active && v.ok) setVehicles(v.data.items);
       });
+    }
+    if (canViewVehicles || canManageVehicles || canManageDrivers) {
       listOperators().then((op) => {
         if (active && op.ok) {
           setOperators(op.data.items);
@@ -211,20 +243,22 @@ export default function FleetFaresPage() {
   async function onCreateVehicle(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
-    const normalizedPlate = vehPlate.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    const plateCheck = validatePlateInput(vehPlate);
+    if (!plateCheck.ok) {
+      setMsg({ kind: "err", text: plateCheck.message });
+      return;
+    }
     const res = await createVehicle({
-      code: vehCode.trim().toUpperCase(),
-      plateNumber: normalizedPlate,
+      plateNumber: plateCheck.normalized,
       category: vehCategory,
       capacity: Number(vehCapacity),
-      operatorId: vehOperatorId,
+      operatorId: vehOperatorId || null,
     });
     if (!res.ok) {
       setMsg({ kind: "err", text: res.message });
       return;
     }
-    setMsg({ kind: "ok", text: `Vehicle ${vehCode.trim().toUpperCase()} added.` });
-    setVehCode("");
+    setMsg({ kind: "ok", text: `Vehicle ${res.data.code ?? "new"} added (${plateCheck.normalized}).` });
     setVehPlate("");
     refresh();
   }
@@ -233,7 +267,7 @@ export default function FleetFaresPage() {
     e.preventDefault();
     setMsg(null);
     const res = await createDriver({
-      operatorId: drvOperatorId,
+      operatorId: drvOperatorId || null,
       licenceNumber: drvLicence.trim(),
       licenceExpiry: drvExpiry,
     });
@@ -321,6 +355,42 @@ export default function FleetFaresPage() {
       return;
     }
     setMsg({ kind: "ok", text: `${cat} flat fare published at ${formatNaira(Math.round(nairaVal * 100))}.` });
+    refresh();
+  }
+
+  async function onSaveLocationFare(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    const trimmedLoc = locLabel.trim();
+    const nairaVal = Number(locPrice);
+    if (!trimmedLoc) {
+      setMsg({ kind: "err", text: "Enter a destination or location name (e.g. Camp Junction)." });
+      return;
+    }
+    if (!Number.isFinite(nairaVal) || nairaVal <= 0) {
+      setMsg({ kind: "err", text: "Enter a valid fare amount in Naira." });
+      return;
+    }
+    setSavingLocFare(true);
+    const res = await proposeFare({
+      scope: "CATEGORY",
+      routeId: null,
+      category: locCategory,
+      fromZoneId: null,
+      toZoneId: null,
+      amountKobo: Math.round(nairaVal * 100),
+      effectiveFrom: effectiveFrom || new Date().toISOString().slice(0, 10),
+      publishImmediately: true,
+      locationLabel: trimmedLoc,
+    });
+    setSavingLocFare(false);
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: `${locCategory} (${trimmedLoc}) fare published at ${formatNaira(Math.round(nairaVal * 100))}.` });
+    setLocLabel("");
+    setLocPrice("");
     refresh();
   }
 
@@ -484,21 +554,25 @@ export default function FleetFaresPage() {
                     <label className={styles.label}>Vehicle code</label>
                     <input
                       className={`${styles.input} ${styles.mono}`}
-                      placeholder={vehCategory === "KEKE" ? "KK-015" : vehCategory === "CAB" ? "CB-005" : "SH-004"}
-                      value={vehCode}
-                      onChange={(e) => setVehCode(e.target.value)}
-                      required
+                      value={`Auto (${vehCategory === "KEKE" ? "KK" : vehCategory === "CAB" ? "CB" : "SH"}-###)`}
+                      readOnly
+                      disabled
                     />
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label}>Plate number (letters &amp; digits)</label>
+                    <label className={styles.label}>Plate number (e.g. OGN-421-KA)</label>
                     <input
                       className={`${styles.input} ${styles.mono}`}
-                      placeholder="OGN421KA"
+                      placeholder="OGN-421-KA"
                       value={vehPlate}
-                      onChange={(e) => setVehPlate(e.target.value)}
+                      onChange={(e) => setVehPlate(e.target.value.toUpperCase())}
                       required
                     />
+                    {vehPlate.trim() && !validatePlateInput(vehPlate).ok ? (
+                      <span className={styles.fieldHint}>
+                        {(validatePlateInput(vehPlate) as { ok: false; message: string }).message}
+                      </span>
+                    ) : null}
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label}>Seat capacity</label>
@@ -518,18 +592,21 @@ export default function FleetFaresPage() {
                       className={styles.select}
                       value={vehOperatorId}
                       onChange={(e) => setVehOperatorId(e.target.value)}
-                      required
                     >
-                      {operators.map((op) => (
-                        <option key={op.id} value={op.id}>
-                          {op.name} ({op.kind})
-                        </option>
-                      ))}
+                      {operators.length === 0 ? (
+                        <option value="">Default union operator (auto)</option>
+                      ) : (
+                        operators.map((op) => (
+                          <option key={op.id} value={op.id}>
+                            {op.name} ({op.kind})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                 </div>
                 <div className={styles.formActions}>
-                  <button type="submit" className={styles.btnPrimary} disabled={!vehOperatorId}>
+                  <button type="submit" className={styles.btnPrimary}>
                     Add vehicle
                   </button>
                 </div>
@@ -607,13 +684,16 @@ export default function FleetFaresPage() {
                       className={styles.select}
                       value={drvOperatorId}
                       onChange={(e) => setDrvOperatorId(e.target.value)}
-                      required
                     >
-                      {operators.map((op) => (
-                        <option key={op.id} value={op.id}>
-                          {op.name} ({op.kind})
-                        </option>
-                      ))}
+                      {operators.length === 0 ? (
+                        <option value="">Default union operator (auto)</option>
+                      ) : (
+                        operators.map((op) => (
+                          <option key={op.id} value={op.id}>
+                            {op.name} ({op.kind})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                   <div className={styles.field}>
@@ -638,7 +718,7 @@ export default function FleetFaresPage() {
                   </div>
                 </div>
                 <div className={styles.formActions}>
-                  <button type="submit" className={styles.btnPrimary} disabled={!drvOperatorId}>
+                  <button type="submit" className={styles.btnPrimary}>
                     Add driver
                   </button>
                 </div>
@@ -712,7 +792,7 @@ export default function FleetFaresPage() {
               <div className={styles.formGrid}>
                 {(["KEKE", "CAB", "SHUTTLE"] as const).map((cat) => {
                   const published = fares.find(
-                    (f) => f.status === "PUBLISHED" && f.scope === "category" && f.category === cat,
+                    (f) => f.status === "PUBLISHED" && f.scope === "category" && f.category === cat && !f.locationLabel,
                   );
                   return (
                     <div className={styles.field} key={cat}>
@@ -743,6 +823,69 @@ export default function FleetFaresPage() {
                   );
                 })}
               </div>
+            </div>
+          ) : null}
+
+          {canApproveFares ? (
+            <div className={styles.card}>
+              <div className={styles.cardTitle}>Special Location Prices</div>
+              <p className={styles.pageSub} style={{ marginBottom: "0.75rem" }}>
+                Add destination-specific prices that differ from the normal vehicle rate (e.g. Camp Junction, Town Park, Harmony).
+              </p>
+              <form onSubmit={onSaveLocationFare}>
+                <div className={styles.formGrid}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Vehicle class</label>
+                    <select
+                      className={styles.select}
+                      value={locCategory}
+                      onChange={(e) => setLocCategory(e.target.value as VehicleClass)}
+                    >
+                      <option value="KEKE">KEKE</option>
+                      <option value="CAB">CAB</option>
+                      <option value="SHUTTLE">SHUTTLE</option>
+                    </select>
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Location / destination</label>
+                    <input
+                      list="kecas-locations"
+                      className={styles.input}
+                      placeholder="e.g. Camp Junction"
+                      value={locLabel}
+                      onChange={(e) => setLocLabel(e.target.value)}
+                      required
+                    />
+                    <datalist id="kecas-locations">
+                      <option value="Camp Junction" />
+                      <option value="Harmony" />
+                      <option value="Town Park" />
+                      <option value="Senate Building" />
+                      <option value="Hostels" />
+                      <option value="Zoo Park" />
+                      <option value="Oluwo" />
+                      <option value="Kofesu" />
+                    </datalist>
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Price (₦)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      className={styles.input}
+                      placeholder="350"
+                      value={locPrice}
+                      onChange={(e) => setLocPrice(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className={styles.formActions}>
+                  <button type="submit" className={styles.btnPrimary} disabled={savingLocFare}>
+                    {savingLocFare ? "Saving…" : "Set location price"}
+                  </button>
+                </div>
+              </form>
             </div>
           ) : null}
 
@@ -896,7 +1039,9 @@ export default function FleetFaresPage() {
                           {f.routeCode ??
                             (f.fromZoneCode && f.toZoneCode
                               ? `${f.fromZoneCode}→${f.toZoneCode}`
-                              : f.category ?? "—")}
+                              : f.locationLabel
+                                ? `${f.category ?? ""} · ${f.locationLabel}`
+                                : f.category ?? "—")}
                         </td>
                         <td className={styles.num}>{formatNaira(f.amountKobo)}</td>
                         <td className={styles.mono}>{f.effectiveFrom}</td>

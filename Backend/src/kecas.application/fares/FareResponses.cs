@@ -20,7 +20,8 @@ public sealed record FareListItem(
     Guid ProposedBy,
     Guid? ApprovedBy,
     DateTime? ApprovedAtUtc,
-    Guid? SupersedesId);
+    Guid? SupersedesId,
+    string? LocationLabel = null);
 
 public sealed record ListFaresResponse(IReadOnlyList<FareListItem> Items, int Page, int PageSize, int Total);
 
@@ -67,6 +68,7 @@ public static class FareMapper
             fare.ProposedBy,
             fare.ApprovedBy,
             fare.ApprovedAtUtc,
-            fare.SupersedesId);
+            fare.SupersedesId,
+            fare.LocationLabel);
     }
 }

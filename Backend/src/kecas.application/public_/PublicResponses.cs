@@ -26,7 +26,8 @@ public sealed record PublicFareItem(
     int AmountKobo,
     DateOnly EffectiveFrom,
     DateOnly? EffectiveTo,
-    DateTime? UpdatedAtUtc);
+    DateTime? UpdatedAtUtc,
+    string? LocationLabel = null);
 
 public sealed record PublicFaresResponse(IReadOnlyList<PublicFareItem> Items);
 

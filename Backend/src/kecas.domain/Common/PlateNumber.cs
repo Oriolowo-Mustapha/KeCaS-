@@ -19,20 +19,27 @@ public sealed record PlateNumber
             return Result.Failure<PlateNumber>(new Error("PlateNumber.Empty", "A plate number is required."));
         }
 
-        var normalized = value.Trim().ToUpperInvariant().Replace(" ", string.Empty);
+        var normalized = value.Trim().ToUpperInvariant().Replace(" ", string.Empty).Replace("-", string.Empty);
 
-        if (normalized.Length is < 5 or > 12)
-        {
-            return Result.Failure<PlateNumber>(new Error(
-                "PlateNumber.InvalidLength",
-                "A plate number must be between 5 and 12 characters."));
-        }
-
-        if (!normalized.All(char.IsLetterOrDigit) || !normalized.Any(char.IsLetter))
+        if (!normalized.All(char.IsLetterOrDigit))
         {
             return Result.Failure<PlateNumber>(new Error(
                 "PlateNumber.InvalidCharacters",
-                "A plate number may only contain letters and digits."));
+                "Plate number may only contain letters, digits, spaces, or hyphens (e.g. OGN-421-KA)."));
+        }
+
+        if (normalized.Length is < 6 or > 9)
+        {
+            return Result.Failure<PlateNumber>(new Error(
+                "PlateNumber.InvalidLength",
+                "Plate number must be 6 to 9 letters and digits (e.g. OGN-421-KA)."));
+        }
+
+        if (!normalized.Any(char.IsLetter) || !normalized.Any(char.IsDigit))
+        {
+            return Result.Failure<PlateNumber>(new Error(
+                "PlateNumber.InvalidFormat",
+                "Plate number must include both letters and digits (e.g. OGN-421-KA)."));
         }
 
         return new PlateNumber(normalized);

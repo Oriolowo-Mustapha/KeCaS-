@@ -35,6 +35,7 @@ export const fareItemSchema = z.object({
   effectiveFrom: z.string(),
   effectiveTo: z.string().nullable(),
   updatedAtUtc: z.string().nullable(),
+  locationLabel: z.string().nullable().optional(),
 });
 
 export const faresResponseSchema = z.object({

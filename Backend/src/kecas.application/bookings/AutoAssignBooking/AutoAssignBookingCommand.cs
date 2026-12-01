@@ -14,7 +14,8 @@ public sealed record AutoAssignBookingCommand(
     Guid? PickupStopId = null,
     Guid? DropoffStopId = null,
     Guid? PreferredTripId = null,
-    DateTime? ScheduledForUtc = null) : ICommand<AutoAssignBookingResult>;
+    DateTime? ScheduledForUtc = null,
+    string? DestinationLocation = null) : ICommand<AutoAssignBookingResult>;
 
 public sealed record AutoAssignBookingResult(
     Guid BookingId,

@@ -30,6 +30,8 @@ public sealed record VehicleCode
         [VehicleCategory.Shuttle] = "SH",
     };
 
+    public static string PrefixFor(VehicleCategory category) => Prefixes[category];
+
     public static Result<VehicleCode> Create(string? value, VehicleCategory category)
     {
         if (string.IsNullOrWhiteSpace(value))

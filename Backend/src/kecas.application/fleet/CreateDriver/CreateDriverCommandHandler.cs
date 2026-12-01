@@ -12,15 +12,29 @@ internal sealed class CreateDriverCommandHandler(
 {
     public async Task<Result<Guid>> Handle(CreateDriverCommand command, CancellationToken cancellationToken)
     {
-        var operatorExists = await operatorRepository.ExistsAsync(command.OperatorId, cancellationToken);
-        if (!operatorExists)
+        Guid resolvedOperatorId;
+        if (command.OperatorId is { } opId && opId != Guid.Empty)
         {
-            return Result.Failure<Guid>(OperatorErrors.NotFound);
+            if (!await operatorRepository.ExistsAsync(opId, cancellationToken))
+            {
+                return Result.Failure<Guid>(OperatorErrors.NotFound);
+            }
+            resolvedOperatorId = opId;
+        }
+        else
+        {
+            var operators = await operatorRepository.ListAllAsync(cancellationToken);
+            var defaultOperator = operators.FirstOrDefault(o => o.IsActive) ?? operators.FirstOrDefault();
+            if (defaultOperator is null)
+            {
+                return Result.Failure<Guid>(OperatorErrors.NotFound);
+            }
+            resolvedOperatorId = defaultOperator.Id;
         }
 
         var driverResult = Driver.Create(
             command.UserId,
-            command.OperatorId,
+            resolvedOperatorId,
             command.LicenceNumber,
             command.LicenceExpiry);
         if (driverResult.IsFailure)

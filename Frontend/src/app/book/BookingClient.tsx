@@ -129,6 +129,7 @@ export function BookingClient({
   // Vehicle-first booking state
   const [vehicleCategory, setVehicleCategory] = useState<VehicleChoice>(parseVehicle(initialVehicle));
   const [vehicleBoard, setVehicleBoard] = useState<VehicleBoardClassItem[]>([]);
+  const [destinationLocation, setDestinationLocation] = useState<string>("");
   const [preferredTripId, setPreferredTripId] = useState<string | null>(null);
   const [timingPreset, setTimingPreset] = useState<TimingPreset>(parseWhen(initialWhen));
   const [customTime, setCustomTime] = useState<string>(() => {
@@ -200,10 +201,14 @@ export function BookingClient({
   const maxSeats = vehicleCategory === "SHUTTLE" ? 8 : 4;
   const clampedSeats = Math.min(partySize, maxSeats);
   const selectedClass = vehicleBoard.find((c) => c.category === vehicleCategory);
+  const locationFares = selectedClass?.locationFares ?? [];
+  const matchedLocationFare = destinationLocation
+    ? locationFares.find((lf) => lf.location === destinationLocation)
+    : undefined;
   const loadingVehicles = (selectedClass?.loadingVehicles ?? []).filter(
     (v) => v.seatsRemaining >= clampedSeats,
   );
-  const unitFareKobo = selectedClass?.fareKobo ?? null;
+  const unitFareKobo = matchedLocationFare?.fareKobo ?? selectedClass?.fareKobo ?? null;
   const estimatedTotalKobo = unitFareKobo ? unitFareKobo * clampedSeats : null;
 
   async function onAutoAssignRide(e: FormEvent) {
@@ -217,6 +222,7 @@ export function BookingClient({
       partySize: clampedSeats,
       preferredTripId: timingPreset === "now" ? preferredTripId : null,
       scheduledForUtc,
+      destinationLocation: destinationLocation || null,
     });
     setBookingBusy(false);
 
@@ -479,6 +485,7 @@ export function BookingClient({
                       onChange={(e) => {
                         const next = e.target.value as VehicleChoice;
                         setVehicleCategory(next);
+                        setDestinationLocation("");
                         setPreferredTripId(null);
                         setAssignedRide(null);
                         setBookingMsg(null);
@@ -513,6 +520,28 @@ export function BookingClient({
                       {Array.from({ length: maxSeats }, (_, idx) => idx + 1).map((n) => (
                         <option key={n} value={n}>
                           {n} seat{n === 1 ? "" : "s"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="bk-location">
+                      Destination / location
+                    </label>
+                    <select
+                      id="bk-location"
+                      className={styles.select}
+                      value={destinationLocation}
+                      onChange={(e) => setDestinationLocation(e.target.value)}
+                    >
+                      <option value="">
+                        Standard campus ride
+                        {selectedClass?.fareKobo ? ` (${formatNaira(selectedClass.fareKobo)}/seat)` : ""}
+                      </option>
+                      {locationFares.map((lf) => (
+                        <option key={lf.location} value={lf.location}>
+                          {lf.location} ({formatNaira(lf.fareKobo)}/seat)
                         </option>
                       ))}
                     </select>

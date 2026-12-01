@@ -24,7 +24,8 @@ public sealed class Fare : Entity
         DateOnly effectiveFrom,
         DateOnly? effectiveTo,
         Guid proposedBy,
-        FareStatus status)
+        FareStatus status,
+        string? locationLabel = null)
         : base(id)
     {
         RouteId = routeId;
@@ -36,6 +37,7 @@ public sealed class Fare : Entity
         EffectiveTo = effectiveTo;
         ProposedBy = proposedBy;
         Status = status;
+        LocationLabel = locationLabel;
     }
 
     private Fare()
@@ -76,6 +78,9 @@ public sealed class Fare : Entity
     /// <summary>The published fare this one replaced, when created via supersede.</summary>
     public Guid? SupersedesId { get; private set; }
 
+    /// <summary>Optional destination/location override for category-flat fares (e.g. Camp Junction).</summary>
+    public string? LocationLabel { get; private set; }
+
     /// <summary>
     /// Records which published fare this one replaces. Called by the approve
     /// handler so supersede + publish share one transaction (§5.3).
@@ -92,7 +97,8 @@ public sealed class Fare : Entity
         Guid? toZoneId,
         Money amount,
         DateOnly effectiveFrom,
-        Guid proposedBy)
+        Guid proposedBy,
+        string? locationLabel = null)
     {
         // Scope must be a route XOR a complete from/to zone pair XOR a
         // standalone vehicle-category flat fare.
@@ -135,6 +141,14 @@ public sealed class Fare : Entity
             return Result.Failure<Fare>(FareErrors.ScopeInvalid);
         }
 
+        var normalizedLocation = hasCategoryOnly && !string.IsNullOrWhiteSpace(locationLabel)
+            ? locationLabel.Trim()
+            : null;
+        if (normalizedLocation is { Length: > 80 })
+        {
+            normalizedLocation = normalizedLocation[..80];
+        }
+
         return new Fare(
             Guid.NewGuid(),
             hasRoute ? routeId : null,
@@ -145,7 +159,8 @@ public sealed class Fare : Entity
             effectiveFrom,
             null,
             proposedBy,
-            FareStatus.Draft);
+            FareStatus.Draft,
+            normalizedLocation);
     }
 
     /// <summary>
@@ -160,9 +175,10 @@ public sealed class Fare : Entity
         Money amount,
         DateOnly effectiveFrom,
         Guid actorId,
-        DateTime approvedAtUtc)
+        DateTime approvedAtUtc,
+        string? locationLabel = null)
     {
-        var draft = Create(routeId, category, fromZoneId, toZoneId, amount, effectiveFrom, actorId);
+        var draft = Create(routeId, category, fromZoneId, toZoneId, amount, effectiveFrom, actorId, locationLabel);
         if (draft.IsFailure)
         {
             return draft;

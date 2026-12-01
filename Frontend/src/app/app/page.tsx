@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app/AppShell";
-import { RouteSequence } from "@/components/RouteSequence";
 import { useStaffSession } from "@/components/app/useStaffSession";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
   formatDateTime,
+  formatNaira,
   getAvailability,
-  getPublicRoutes,
+  getVehicleBoard,
   hasPermission,
   listBookings,
   listMyTrips,
@@ -19,15 +19,15 @@ import {
   type BookingItem,
   type ShiftItem,
   type TripItem,
+  type VehicleBoardClassItem,
 } from "@/lib/app-api";
-import type { Route } from "@/lib/schemas";
 
 export default function AppOverviewPage() {
   const { user, loading, nav } = useStaffSession({
     requiredRoles: ["ADMIN", "MANAGER", "OPERATOR"],
   });
   const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
-  const [publishedRoutes, setPublishedRoutes] = useState<Route[] | null>(null);
+  const [vehicleBoard, setVehicleBoard] = useState<VehicleBoardClassItem[] | null>(null);
   const [trips, setTrips] = useState<TripItem[]>([]);
   const [shifts, setShifts] = useState<ShiftItem[]>([]);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
@@ -41,8 +41,8 @@ export default function AppOverviewPage() {
     getAvailability().then((result) => {
       if (active && result.ok) setAvailability(result.data);
     });
-    getPublicRoutes().then((result) => {
-      if (active) setPublishedRoutes(result.ok ? result.data : []);
+    getVehicleBoard().then((result) => {
+      if (active) setVehicleBoard(result.ok ? result.data : []);
     });
 
     if (hasPermission(user, "trips:manage")) {
@@ -81,23 +81,16 @@ export default function AppOverviewPage() {
     };
   }, [user]);
 
-  const activeRoute =
-    publishedRoutes?.find((route) => route.code === trips[0]?.routeCode) ??
-    publishedRoutes?.[0] ??
-    null;
-
   return (
     <AppShell scopeLabel="Operations" nav={nav} user={user}>
       <div className={styles.pageHead}>
         <div>
           <h1 className={styles.pageTitle}>Dispatch overview</h1>
-          <p className={styles.pageSub}>Trips and booking requests that need attention</p>
+          <p className={styles.pageSub}>Live vehicle bay, fares, and passenger rides</p>
         </div>
-        {hasPermission(user, "trips:manage") ? (
-          <Link href="/app/dispatch" className={styles.btnPrimary}>
-            Schedule a trip
-          </Link>
-        ) : null}
+        <Link href="/app/fleet" className={styles.btnSecondary}>
+          Manage fleet &amp; fares
+        </Link>
       </div>
 
       {loading ? (
@@ -105,29 +98,41 @@ export default function AppOverviewPage() {
       ) : (
         <>
           <div className={styles.splitGrid}>
-            <section className={styles.card} aria-labelledby="route-activity-title">
+            <section className={styles.card} aria-labelledby="vehicle-bay-title">
               <div className={styles.cardTitle}>
-                <h2 id="route-activity-title">Route activity</h2>
+                <h2 id="vehicle-bay-title">Vehicle bay &amp; fares</h2>
                 <Link href="/app/dispatch" className={styles.btnSecondary}>
                   View trips
                 </Link>
               </div>
-              {activeRoute ? (
-                <>
-                  <div className={styles.routeSummary}>
-                    <span className={styles.mono}>{activeRoute.code}</span>
-                    <span className={styles.routeName}>{activeRoute.name}</span>
-                    <span className={styles.routeStopCount}>
-                      {activeRoute.stops.length} stops
-                    </span>
-                  </div>
-                  <RouteSequence route={activeRoute} orientation="horizontal" />
-                </>
+              {vehicleBoard && vehicleBoard.length > 0 ? (
+                <div className={styles.tableWrap} role="region" aria-label="Vehicle bay and fares" tabIndex={0}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Vehicle</th>
+                        <th className={styles.num}>Price</th>
+                        <th className={styles.num}>Loading</th>
+                        <th className={styles.num}>Queue</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {vehicleBoard.map((item) => (
+                        <tr key={item.category}>
+                          <td className={styles.mono}>{item.label} ({item.capacity}s)</td>
+                          <td className={styles.num}>
+                            {item.fareKobo ? formatNaira(item.fareKobo) : "Not set"}
+                          </td>
+                          <td className={styles.num}>{item.loadingVehicles.length}</td>
+                          <td className={styles.num}>{item.freeVehiclesInQueue}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <div className={styles.empty} role="status">
-                  {publishedRoutes === null
-                    ? "Loading published routes…"
-                    : "Published route details are unavailable."}
+                  {vehicleBoard === null ? "Loading vehicle bay…" : "No vehicles or prices configured yet."}
                 </div>
               )}
             </section>

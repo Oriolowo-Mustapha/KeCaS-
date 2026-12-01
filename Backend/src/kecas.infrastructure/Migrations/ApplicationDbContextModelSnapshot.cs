@@ -212,6 +212,11 @@ namespace kecas.infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("from_zone_id");
 
+                    b.Property<string>("LocationLabel")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("location_label");
+
                     b.Property<Guid>("ProposedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("proposed_by");
@@ -243,7 +248,7 @@ namespace kecas.infrastructure.Migrations
                     b.HasIndex("Category")
                         .IsUnique()
                         .HasDatabaseName("ix_fares_category_published")
-                        .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL");
+                        .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL AND \"location_label\" IS NULL");
 
                     b.HasIndex("ProposedBy")
                         .HasDatabaseName("ix_fares_proposed_by");
@@ -261,6 +266,11 @@ namespace kecas.infrastructure.Migrations
 
                     b.HasIndex("ToZoneId")
                         .HasDatabaseName("ix_fares_to_zone_id");
+
+                    b.HasIndex("Category", "LocationLabel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_fares_category_location_published")
+                        .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL AND \"location_label\" IS NOT NULL");
 
                     b.HasIndex("FromZoneId", "ToZoneId", "Category")
                         .IsUnique()

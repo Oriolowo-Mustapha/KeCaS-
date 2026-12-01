@@ -22,13 +22,16 @@ public sealed record LoadingVehicleItem(
     DateTime EndsAtUtc,
     int? FareKobo);
 
+public sealed record LocationFareItem(string Location, int FareKobo);
+
 public sealed record VehicleBoardClassItem(
     string Category,
     string Label,
     int Capacity,
     int? FareKobo,
     int FreeVehiclesInQueue,
-    IReadOnlyList<LoadingVehicleItem> LoadingVehicles);
+    IReadOnlyList<LoadingVehicleItem> LoadingVehicles,
+    IReadOnlyList<LocationFareItem> LocationFares);
 
 internal sealed class GetVehicleBoardQueryHandler(
     IFareRepository fareRepository,
@@ -55,8 +58,17 @@ internal sealed class GetVehicleBoardQueryHandler(
 
         var publishedFares = await fareRepository.ListPublishedAsync(cancellationToken);
         var flatFareByCategory = publishedFares
-            .Where(f => f.RouteId is null && f.FromZoneId is null && f.ToZoneId is null && f.Category.HasValue)
+            .Where(f => f.RouteId is null && f.FromZoneId is null && f.ToZoneId is null && f.LocationLabel is null && f.Category.HasValue)
             .ToDictionary(f => f.Category!.Value, f => f.Amount.AmountInKobo);
+        var locationFaresByCategory = publishedFares
+            .Where(f => f.RouteId is null && f.FromZoneId is null && f.ToZoneId is null && f.LocationLabel is not null && f.Category.HasValue)
+            .GroupBy(f => f.Category!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<LocationFareItem>)g
+                    .Select(f => new LocationFareItem(f.LocationLabel!, f.Amount.AmountInKobo))
+                    .OrderBy(x => x.Location, StringComparer.OrdinalIgnoreCase)
+                    .ToList());
 
         var activeTrips = await tripRepository.ListActiveTripsAsync(nowUtc, cancellationToken);
         var allVehicles = await vehicleRepository.ListAllAsync(cancellationToken);
@@ -132,7 +144,8 @@ internal sealed class GetVehicleBoardQueryHandler(
                 standardCapacity,
                 flatFareKobo,
                 Math.Min(freeVehiclesForCategory, freeDriversCount),
-                loadingVehicles));
+                loadingVehicles,
+                locationFaresByCategory.GetValueOrDefault(routeCategory, [])));
         }
 
         return Result.Success<IReadOnlyList<VehicleBoardClassItem>>(result);

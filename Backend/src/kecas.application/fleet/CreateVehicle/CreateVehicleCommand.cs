@@ -8,8 +8,10 @@ using kecas.domain.common;
 /// within 1..60.
 /// </summary>
 public sealed record CreateVehicleCommand(
-    string Code,
+    string? Code,
     string PlateNumber,
     VehicleCategory Category,
     int Capacity,
-    Guid OperatorId) : ICommand<Guid>;
+    Guid? OperatorId) : ICommand<CreateVehicleResult>;
+
+public sealed record CreateVehicleResult(Guid Id, string Code);

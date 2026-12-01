@@ -54,9 +54,17 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
   }, []);
 
   const ssrFareByCategory = new Map<string, number>();
+  const ssrLocFaresByCategory = new Map<string, { location: string; fareKobo: number }[]>();
   for (const fare of fares) {
     if (fare.scope === "category" && fare.category) {
-      ssrFareByCategory.set(fare.category.toUpperCase(), fare.amountKobo);
+      const cat = fare.category.toUpperCase();
+      if (fare.locationLabel) {
+        const list = ssrLocFaresByCategory.get(cat) ?? [];
+        list.push({ location: fare.locationLabel, fareKobo: fare.amountKobo });
+        ssrLocFaresByCategory.set(cat, list);
+      } else {
+        ssrFareByCategory.set(cat, fare.amountKobo);
+      }
     }
   }
 
@@ -64,6 +72,7 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
   const cards = VEHICLE_META.filter((m) => filter === "ALL" || m.category === filter).map((meta) => {
     const live = boardByCategory.get(meta.category);
     const fareKobo = live?.fareKobo ?? ssrFareByCategory.get(meta.category) ?? null;
+    const locationFares = live?.locationFares ?? ssrLocFaresByCategory.get(meta.category) ?? [];
     const loadingCount = live?.loadingVehicles.length ?? 0;
     const openSeats = live?.loadingVehicles.reduce((sum, v) => sum + v.seatsRemaining, 0) ?? 0;
     const queueCount = live?.freeVehiclesInQueue ?? 0;
@@ -71,6 +80,7 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
     return {
       ...meta,
       fareKobo,
+      locationFares,
       loadingCount,
       openSeats,
       queueCount,
@@ -225,9 +235,11 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
                   </div>
                   <div className={styles.routeRowFoot}>
                     <span className={styles.stopCount}>
-                      {card.loadingCount > 0
-                        ? "Pick a loading vehicle or join queue"
-                        : "FIFO rank dispatch"}
+                      {card.locationFares.length > 0
+                        ? `Special locations: ${card.locationFares.slice(0, 2).map((lf) => `${lf.location} ${naira(lf.fareKobo)}`).join(" · ")}`
+                        : card.loadingCount > 0
+                          ? "Pick a loading vehicle or join queue"
+                          : "FIFO rank dispatch"}
                     </span>
                     <Link href={bookHrefFor(card.category)} className={styles.rowBook}>
                       <span>Board {card.label}</span>
