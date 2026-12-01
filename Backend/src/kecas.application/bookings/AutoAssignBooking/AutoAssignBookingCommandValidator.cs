@@ -10,7 +10,8 @@ internal sealed class AutoAssignBookingCommandValidator : AbstractValidator<Auto
 
         RuleFor(c => c.RouteCode)
             .NotEmpty()
-            .WithMessage("Route code is required.");
+            .WithMessage("Choose a vehicle type or provide a route code.")
+            .When(c => c.VehicleCategory is null);
 
         RuleFor(c => c.PartySize)
             .InclusiveBetween(1, 20)
