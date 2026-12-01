@@ -9,11 +9,13 @@ import { staffCapabilities } from "@/lib/staff-access";
 import {
   approveFare,
   changeVehicleStatus,
+  createRoute,
   formatNaira,
   hasPermission,
   listDrivers,
   listFaresAdmin,
   listRoutesAdmin,
+  listStops,
   listVehicles,
   proposeFare,
   rejectFare,
@@ -21,15 +23,18 @@ import {
   type DriverItem,
   type FareAdminItem,
   type RouteAdminItem,
+  type StopItem,
   type VehicleItem,
 } from "@/lib/app-api";
+import { FUNAAB_STOPS, findShortestCampusRoute, type VehicleClass } from "@/lib/funaab-router";
 
 export default function FleetFaresPage() {
   const { user, loading, nav } = useStaffSession();
-  const [tab, setTab] = useState<"vehicles" | "drivers" | "fares">("vehicles");
+  const [tab, setTab] = useState<"vehicles" | "drivers" | "fares" | "routes">("vehicles");
   const [vehicles, setVehicles] = useState<VehicleItem[]>([]);
   const [drivers, setDrivers] = useState<DriverItem[]>([]);
   const [routes, setRoutes] = useState<RouteAdminItem[]>([]);
+  const [dbStops, setDbStops] = useState<StopItem[]>([]);
   const [fares, setFares] = useState<FareAdminItem[]>([]);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const access = staffCapabilities(user?.permissions ?? []);
@@ -43,6 +48,18 @@ export default function FleetFaresPage() {
   const [fareNaira, setFareNaira] = useState("150");
   const [effectiveFrom, setEffectiveFrom] = useState("");
   const selectedRoute = routes.find((route) => route.id === fareRouteId);
+
+  // Auto-build route state
+  const [newRouteCode, setNewRouteCode] = useState("");
+  const [newRouteName, setNewRouteName] = useState("");
+  const [newRouteCategory, setNewRouteCategory] = useState<VehicleClass>("KEKE");
+  const [originStopCode, setOriginStopCode] = useState("GATE");
+  const [destStopCode, setDestStopCode] = useState("SEN");
+  const [plannedStops, setPlannedStops] = useState<
+    { stopCode: string; stopName: string; seq: number; minsFromStart: number }[]
+  >([]);
+  const [plannedRoads, setPlannedRoads] = useState<string[]>([]);
+  const [plannedDistance, setPlannedDistance] = useState<number>(0);
 
   async function refresh() {
     if (!user) return;
@@ -59,11 +76,12 @@ export default function FleetFaresPage() {
       if (f.ok) setFares(f.data.items);
     }
     if (canManageNetwork) {
-      const r = await listRoutesAdmin(1, 50);
+      const [r, s] = await Promise.all([listRoutesAdmin(1, 50), listStops()]);
       if (r.ok) {
         setRoutes(r.data.items);
         if (r.data.items[0]) setFareRouteId((x) => x || r.data.items[0].id);
       }
+      if (s.ok) setDbStops(s.data.items);
     }
   }
 
@@ -94,6 +112,9 @@ export default function FleetFaresPage() {
           setRoutes(r.data.items);
           if (r.data.items[0]) setFareRouteId((x) => x || r.data.items[0].id);
         }
+      });
+      listStops().then((s) => {
+        if (active && s.ok) setDbStops(s.data.items);
       });
     }
     return () => {
@@ -145,6 +166,84 @@ export default function FleetFaresPage() {
     refresh();
   }
 
+  function onAutoDetermineRoute() {
+    setMsg(null);
+    const plan = findShortestCampusRoute(originStopCode, destStopCode, newRouteCategory);
+    if (!plan || plan.stops.length < 2) {
+      setMsg({ kind: "err", text: "Select two distinct FUNAAB stops to compute a route." });
+      return;
+    }
+
+    setPlannedStops(
+      plan.stops.map((s) => ({
+        stopCode: s.stopCode,
+        stopName: s.stopName,
+        seq: s.seq,
+        minsFromStart: s.minsFromStart,
+      })),
+    );
+    setPlannedRoads(plan.roadNames);
+    setPlannedDistance(plan.totalDistanceMeters);
+    if (!newRouteCode.trim()) {
+      const prefix = newRouteCategory === "KEKE" ? "KK" : newRouteCategory === "CAB" ? "CB" : "SH";
+      setNewRouteCode(`${prefix}-${originStopCode}-${destStopCode}`.slice(0, 16));
+    }
+    if (!newRouteName.trim()) {
+      const fromName = plan.stops[0].stopName.split("(")[0].trim();
+      const toName = plan.stops[plan.stops.length - 1].stopName.split("(")[0].trim();
+      setNewRouteName(`${fromName} to ${toName}`);
+    }
+  }
+
+  async function onCreateRoute(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    if (plannedStops.length < 2) {
+      setMsg({ kind: "err", text: "Click 'Auto-determine stops & times' first." });
+      return;
+    }
+
+    const dbByCode = new Map(dbStops.map((s) => [s.code.toUpperCase(), s.id]));
+    const mapped: { stopId: string; seq: number; minsFromStart: number }[] = [];
+    const missing: string[] = [];
+
+    for (const s of plannedStops) {
+      const id = dbByCode.get(s.stopCode.toUpperCase());
+      if (id) {
+        mapped.push({ stopId: id, seq: mapped.length + 1, minsFromStart: s.minsFromStart });
+      } else {
+        missing.push(s.stopCode);
+      }
+    }
+
+    if (mapped.length < 2) {
+      setMsg({
+        kind: "err",
+        text: `Stops (${missing.join(", ")}) are not seeded in the database yet. Run 'dotnet run -- seed' first.`,
+      });
+      return;
+    }
+
+    const res = await createRoute({
+      code: newRouteCode.trim().toUpperCase(),
+      name: newRouteName.trim(),
+      category: newRouteCategory,
+      description: `Via ${plannedRoads.join(" -> ")}`,
+      stops: mapped,
+    });
+
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+
+    setMsg({ kind: "ok", text: `Route ${newRouteCode.trim().toUpperCase()} created.` });
+    setNewRouteCode("");
+    setNewRouteName("");
+    setPlannedStops([]);
+    refresh();
+  }
+
   return (
     <AppShell scopeLabel="Fleet & fares" nav={nav} user={user}>
       <div className={styles.pageHead}>
@@ -187,6 +286,15 @@ export default function FleetFaresPage() {
         >
           Fares ({fares.length})
         </button>
+        {canManageNetwork ? (
+          <button
+            type="button"
+            className={`${styles.tabBtn} ${tab === "routes" ? styles.tabBtnActive : ""}`}
+            onClick={() => setTab("routes")}
+          >
+            Routes &amp; builder ({routes.length})
+          </button>
+        ) : null}
       </div>
 
       {loading ? (
@@ -279,7 +387,7 @@ export default function FleetFaresPage() {
             </div>
           )}
         </div>
-      ) : (
+      ) : tab === "fares" ? (
         <>
           {canProposeFares && canManageNetwork && routes.length > 0 ? (
             <div className={styles.card}>
@@ -400,6 +508,149 @@ export default function FleetFaresPage() {
                               </>
                             ) : null}
                           </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={styles.card}>
+            <div className={styles.cardTitle}>Auto-build route along FUNAAB roads</div>
+            <form onSubmit={onCreateRoute}>
+              <div className={styles.formGrid}>
+                <div className={styles.field}>
+                  <label className={styles.label}>Origin stop</label>
+                  <select
+                    className={styles.select}
+                    value={originStopCode}
+                    onChange={(e) => setOriginStopCode(e.target.value)}
+                  >
+                    {FUNAAB_STOPS.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {s.code} · {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label}>Destination stop</label>
+                  <select
+                    className={styles.select}
+                    value={destStopCode}
+                    onChange={(e) => setDestStopCode(e.target.value)}
+                  >
+                    {FUNAAB_STOPS.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {s.code} · {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label}>Vehicle class</label>
+                  <select
+                    className={styles.select}
+                    value={newRouteCategory}
+                    onChange={(e) => setNewRouteCategory(e.target.value as VehicleClass)}
+                  >
+                    <option value="KEKE">KEKE</option>
+                    <option value="CAB">CAB</option>
+                    <option value="SHUTTLE">SHUTTLE</option>
+                  </select>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label}>Route code (max 16 chars)</label>
+                  <input
+                    className={`${styles.input} ${styles.mono}`}
+                    value={newRouteCode}
+                    onChange={(e) => setNewRouteCode(e.target.value)}
+                    maxLength={16}
+                    placeholder="KK-GATE-SEN"
+                    required
+                  />
+                </div>
+                <div className={`${styles.field} ${styles.fieldFull}`}>
+                  <label className={styles.label}>Route name</label>
+                  <input
+                    className={styles.input}
+                    value={newRouteName}
+                    onChange={(e) => setNewRouteName(e.target.value)}
+                    placeholder="Main Gate to Senate Building"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className={styles.formActions}>
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  onClick={onAutoDetermineRoute}
+                >
+                  Auto-determine stops &amp; times along FUNAAB roads
+                </button>
+                <button
+                  type="submit"
+                  className={styles.btnPrimary}
+                  disabled={plannedStops.length < 2}
+                >
+                  Save route
+                </button>
+              </div>
+            </form>
+
+            {plannedStops.length > 0 ? (
+              <div className={styles.bookingRoute}>
+                <div className={styles.cardTitle}>
+                  <span>
+                    Computed path: {(plannedDistance / 1000).toFixed(2)} km ·{" "}
+                    {plannedStops[plannedStops.length - 1].minsFromStart} min
+                  </span>
+                  <span className={styles.mono}>{plannedRoads.join(" → ")}</span>
+                </div>
+                <RouteSequence
+                  route={{
+                    code: newRouteCode || "PREVIEW",
+                    name: newRouteName || "Preview",
+                    stops: plannedStops,
+                  }}
+                  orientation="horizontal"
+                  compact
+                />
+              </div>
+            ) : null}
+          </div>
+
+          <div className={styles.card}>
+            <div className={styles.cardTitle}>Existing routes ({routes.length})</div>
+            {routes.length === 0 ? (
+              <div className={styles.empty}>No routes found.</div>
+            ) : (
+              <div className={styles.tableWrap} role="region" aria-label="Scrollable data table" tabIndex={0}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Name</th>
+                      <th>Category</th>
+                      <th className={styles.num}>Stops</th>
+                      <th>Active</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {routes.map((r) => (
+                      <tr key={r.id}>
+                        <td className={styles.mono}>{r.code}</td>
+                        <td>{r.name}</td>
+                        <td>{r.category}</td>
+                        <td className={styles.num}>{r.stops.length}</td>
+                        <td>
+                          <span className={styles.badge}>{r.isActive ? "ACTIVE" : "INACTIVE"}</span>
                         </td>
                       </tr>
                     ))}

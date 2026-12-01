@@ -3,6 +3,7 @@ namespace kecas.infrastructure.Seeding;
 using System.Diagnostics;
 using kecas.application;
 using kecas.application.abstractions.authentication;
+using kecas.application.network;
 using kecas.domain.fleet;
 using kecas.domain.network;
 using kecas.domain.notices;
@@ -249,14 +250,15 @@ public static class SeedRunner
         Console.WriteLine("Seeding network: zones, stops, routes (Appendix A)...");
 
         // ---- zones ----
-        var zoneDefinitions = new (string Code, string Name)[]
-        {
+        (string Code, string Name)[] zoneDefinitions =
+        [
             ("Z1", "Main gate area"),
             ("Z2", "Academic area"),
             ("Z3", "Hostel area"),
             ("Z4", "Staff quarters"),
             ("Z5", "Town side"),
-        };
+            .. CampusRoadGraph.Zones.Select(z => (z.Code, z.Name)),
+        ];
 
         var zonesByCode = new Dictionary<string, Zone>();
         foreach (var (code, name) in zoneDefinitions)
@@ -282,8 +284,8 @@ public static class SeedRunner
         await context.SaveChangesAsync();
 
         // ---- stops ----
-        var stopDefinitions = new (string Code, string Name, string ZoneCode, bool IsRank)[]
-        {
+        (string Code, string Name, string ZoneCode, bool IsRank)[] stopDefinitions =
+        [
             ("S01", "Main Gate", "Z1", true),
             ("S02", "Library", "Z2", false),
             ("S03", "Lecture theatres", "Z2", false),
@@ -291,7 +293,8 @@ public static class SeedRunner
             ("S05", "Hostel B", "Z3", false),
             ("S06", "Staff quarters", "Z4", false),
             ("S07", "Town park", "Z5", true),
-        };
+            .. CampusRoadGraph.Stops.Select(s => (s.Code, s.Name, s.ZoneCode, s.IsRank)),
+        ];
 
         var stopsByCode = new Dictionary<string, Stop>();
         foreach (var (code, name, zoneCode, isRank) in stopDefinitions)
@@ -317,6 +320,14 @@ public static class SeedRunner
         await context.SaveChangesAsync();
 
         // ---- routes (with ordered stop lists) ----
+        static (string StopCode, int MinsFromStart)[] Estimate(string[] codes, RouteCategory category)
+        {
+            var plan = CampusRoadGraph.EstimateSequence(codes, category);
+            return plan is null
+                ? codes.Select((c, i) => (c, i * 3)).ToArray()
+                : plan.Stops.Select(s => (s.StopCode, s.MinsFromStart)).ToArray();
+        }
+
         var routeDefinitions = new (string Code, string Name, RouteCategory Category, string? Description, (string StopCode, int MinsFromStart)[] Stops)[]
         {
             ("KK-1", "Hostel A to Main Gate", RouteCategory.Keke, "Keke shuttle between Hostel A and the Main Gate.",
@@ -325,6 +336,20 @@ public static class SeedRunner
                 [("S01", 0), ("S02", 3), ("S03", 5), ("S04", 9), ("S05", 11), ("S06", 14)]),
             ("CB-1", "Main Gate to Town park", RouteCategory.Cab, "Cab service from the Main Gate into town.",
                 [("S01", 0), ("S07", 15)]),
+            ("KK-GATE-SEN", "Main Gate to Senate Building", RouteCategory.Keke, "Ceremonial Road keke corridor serving Health Centre, Motion Ground, Ceremonial Building, Library and Senate.",
+                Estimate(["GATE", "HLTH", "PARK", "CERM", "LIB", "SEN"], RouteCategory.Keke)),
+            ("KK-GATE-HSTL", "Main Gate to Hostels & Zoo", RouteCategory.Keke, "Fadama corridor linking Main Gate, Health Centre, Hostels, Sports Complex and Zoo Park.",
+                Estimate(["GATE", "HLTH", "HSTL", "SPRT", "ZOO"], RouteCategory.Keke)),
+            ("KK-HARM-GATE", "Harmony to Main Gate", RouteCategory.Keke, "Alabata feeder connecting Harmony / Accord Gate to Main Gate and Motion Ground.",
+                Estimate(["HARM", "GATE", "PARK"], RouteCategory.Keke)),
+            ("SH-CAMPUS-LOOP", "FUNAAB Campus Loop", RouteCategory.Shuttle, "Full internal academic and residential loop connecting colleges, library and hostels.",
+                Estimate(["GATE", "PARK", "CERM", "CPHY", "LIB", "CENG", "CPLT", "SUB", "HSTL"], RouteCategory.Shuttle)),
+            ("SH-VET-FARM", "Motion Ground to COLVET", RouteCategory.Shuttle, "Shuttle linking Motion Ground, SUB, COLAMRUD, COLPLANT and COLVET.",
+                Estimate(["PARK", "SUB", "CAMR", "CPLT", "CVET"], RouteCategory.Shuttle)),
+            ("CB-CAMP-GATE", "Camp to FUNAAB Main Gate", RouteCategory.Cab, "Alabata Road cab corridor from Camp Junction through Oluwo, Kofesu and Harmony.",
+                Estimate(["CAMP", "OLUWO", "KOFESU", "HARM", "GATE"], RouteCategory.Cab)),
+            ("CB-CAMP-SEN", "Camp Express to Senate", RouteCategory.Cab, "Direct Alabata-to-Senate cab express via Main Gate and Motion Ground.",
+                Estimate(["CAMP", "OLUWO", "KOFESU", "HARM", "GATE", "PARK", "SEN"], RouteCategory.Cab)),
         };
 
         foreach (var (code, name, category, description, stops) in routeDefinitions)

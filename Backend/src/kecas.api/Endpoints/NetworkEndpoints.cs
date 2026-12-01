@@ -1,4 +1,5 @@
 using kecas.application.abstractions.messaging;
+using kecas.application.network;
 using kecas.application.network.CreateRoute;
 using kecas.application.network.CreateStop;
 using kecas.application.network.CreateZone;
@@ -193,6 +194,17 @@ public static class NetworkEndpoints
         .Produces(StatusCodes.Status403Forbidden)
         .Produces(StatusCodes.Status404NotFound);
 
+        routes.MapPost("/estimate", (EstimateRouteRequest request) =>
+        {
+            var plan = CampusRoadGraph.EstimateSequence(request.StopCodes, request.Category);
+            return plan is null
+                ? VehicleEndpoints.ErrorToProblem(NetworkErrors.StopNotFound)
+                : Results.Ok(plan);
+        })
+        .RequirePermission("network:manage")
+        .Produces<CampusRoutePlan>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status404NotFound);
+
         return app;
     }
 }
@@ -213,3 +225,5 @@ public sealed record CreateRouteRequest(
 public sealed record UpdateRouteRequest(string? Name, string? Description, bool? IsActive);
 
 public sealed record SetRouteStopsRequest(IReadOnlyList<RouteStopRequestBody> Stops);
+
+public sealed record EstimateRouteRequest(IReadOnlyList<string> StopCodes, RouteCategory Category);

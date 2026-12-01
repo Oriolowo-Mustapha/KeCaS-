@@ -476,6 +476,25 @@ export const listStops = () =>
 export const listRoutesAdmin = (page = 1, pageSize = 50) =>
   apiFetch<Paged<RouteAdminItem>>(`/api/v1/routes?page=${page}&pageSize=${pageSize}`);
 
+export const createRoute = (body: {
+  code: string;
+  name: string;
+  category: "KEKE" | "CAB" | "SHUTTLE";
+  description?: string | null;
+  stops: { stopId: string; seq: number; minsFromStart: number }[];
+}) => apiFetch<{ id: string }>("/api/v1/routes", { method: "POST", body });
+
+export const estimateRouteOnRoads = (
+  stopCodes: string[],
+  category: "KEKE" | "CAB" | "SHUTTLE",
+) =>
+  apiFetch<{
+    totalDistanceMeters: number;
+    totalMinutes: number;
+    roadNames: string[];
+    stops: { stopCode: string; stopName: string; seq: number; minsFromStart: number }[];
+  }>("/api/v1/routes/estimate", { method: "POST", body: { stopCodes, category } });
+
 export const listFaresAdmin = (page = 1, pageSize = 50) =>
   apiFetch<Paged<FareAdminItem>>(`/api/v1/fares?page=${page}&pageSize=${pageSize}`);
 

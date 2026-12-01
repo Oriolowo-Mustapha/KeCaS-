@@ -1,10 +1,13 @@
 using kecas.application.abstractions.messaging;
-using kecas.application.public_.GetPublicAvailability;
+using kecas.application.network;
 using kecas.application.notices.GetPublicNotices;
+using kecas.application.public_.GetPublicAvailability;
 using kecas.application.public_.GetPublicFares;
 using kecas.application.public_.GetPublicRoutes;
 using kecas.application.public_.VerifyVehicle;
+using kecas.domain.network;
 using MediatR;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 
 namespace kecas.api.Endpoints;
@@ -88,6 +91,74 @@ public static class PublicEndpoints
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status422UnprocessableEntity);
+
+        // FUNAAB campus geographic stops & road network for interactive map.
+        group.MapGet("/campus-map", () => Results.Ok(new
+        {
+            center = new { lat = 7.2268, lng = 3.4368 },
+            zones = CampusRoadGraph.Zones,
+            stops = CampusRoadGraph.Stops,
+            roads = CampusRoadGraph.Roads,
+        }))
+        .Produces(StatusCodes.Status200OK);
+
+        // Point-to-point shortest road path + matching posted KeCaS routes.
+        group.MapGet("/route-plan", async (
+            ISender sender,
+            [FromQuery] string from,
+            [FromQuery] string to,
+            [FromQuery] string? category = "KEKE",
+            CancellationToken cancellationToken = default) =>
+        {
+            var parsedCategory = EnumQueryParser.Parse<RouteCategory>(category) ?? RouteCategory.Keke;
+            var plan = CampusRoadGraph.FindShortestPath(from, to, parsedCategory);
+            if (plan is null)
+            {
+                return Results.NotFound(new
+                {
+                    code = "Network.StopNotFound",
+                    title = "Origin or destination stop was not found on the FUNAAB campus map.",
+                });
+            }
+
+            var routesResult = await sender.Send(new GetPublicRoutesQuery(), cancellationToken);
+            var faresResult = await sender.Send(new GetPublicFaresQuery(null, null, null), cancellationToken);
+            var fareByRoute = faresResult.IsSuccess
+                ? faresResult.Value.Items
+                    .Where(f => !string.IsNullOrWhiteSpace(f.RouteCode))
+                    .GroupBy(f => f.RouteCode!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First().AmountKobo, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            var matchingRoutes = routesResult.IsSuccess
+                ? routesResult.Value.Items
+                    .Where(r =>
+                        r.Stops.Any(s => string.Equals(s.StopCode, plan.FromCode, StringComparison.OrdinalIgnoreCase))
+                        && r.Stops.Any(s => string.Equals(s.StopCode, plan.ToCode, StringComparison.OrdinalIgnoreCase)))
+                    .Select(r => new
+                    {
+                        r.Code,
+                        r.Name,
+                        category = r.Category.ToString().ToUpperInvariant(),
+                        fareKobo = fareByRoute.TryGetValue(r.Code, out var amount) ? (int?)amount : null,
+                    })
+                    .ToList()
+                : [];
+
+            return Results.Ok(new
+            {
+                plan.FromCode,
+                plan.ToCode,
+                category = plan.Category.ToString().ToUpperInvariant(),
+                plan.TotalDistanceMeters,
+                plan.TotalMinutes,
+                plan.RoadNames,
+                plan.Stops,
+                matchingRoutes,
+            });
+        })
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status404NotFound);
 
         return app;
     }
