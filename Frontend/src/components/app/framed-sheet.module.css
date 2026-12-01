@@ -274,6 +274,11 @@
   white-space: nowrap;
 }
 
+.tabBtn:hover:not(.tabBtnActive) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
 .tabBtnActive {
   border-color: var(--color-forest);
   background: var(--color-forest);
@@ -570,6 +575,10 @@
   background: #f5e6e2;
 }
 
+:is(.btnPrimary, .btnSecondary, .btnDanger):active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
 .btnPrimary:disabled,
 .btnSecondary:disabled,
 .btnDanger:disabled {
@@ -589,6 +598,13 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   font-size: 0.875rem;
+  animation: feedbackIn var(--t-ui) ease-out;
+}
+
+@keyframes feedbackIn {
+  from {
+    opacity: 0.76;
+  }
 }
 
 .alertError {
@@ -835,6 +851,7 @@
     inset: 3.75rem auto 0 0;
     inline-size: min(17rem, calc(100dvw - 3rem));
     display: flex;
+    overflow-y: auto;
   }
 
   .menuBackdrop {
@@ -845,6 +862,7 @@
     inline-size: 100%;
     border: 0;
     background: rgb(16 43 33 / 28%);
+    animation: scrimIn var(--t-ui) ease-out;
   }
 
   .topbar {
@@ -871,6 +889,39 @@
 
   .kpiCell:nth-child(-n + 2) {
     border-block-end: 1px solid var(--border);
+  }
+}
+
+@keyframes scrimIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tabBar + :where(div, section),
+  .boardingPass {
+    animation: panelIn var(--t-ui) var(--ease-expo);
+  }
+
+  @keyframes panelIn {
+    from {
+      opacity: 0.82;
+      translate: 0 0.25rem;
+    }
+  }
+
+  @media (max-width: 48rem) {
+    .sidebarOpen {
+      animation: drawerIn var(--t-overlay) var(--ease-expo);
+    }
+
+    @keyframes drawerIn {
+      from {
+        opacity: 0.72;
+        translate: -1rem;
+      }
+    }
   }
 }
 

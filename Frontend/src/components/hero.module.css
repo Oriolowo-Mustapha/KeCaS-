@@ -180,7 +180,7 @@
 }
 
 .beacon:active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 
 .beaconActive {
@@ -275,7 +275,7 @@
 }
 
 .filter:active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 
 .filterActive {
@@ -419,12 +419,14 @@
   background: var(--color-electric-ink);
 }
 
-.rowBook:hover .arrowIcon {
-  transform: translateX(2px);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .rowBook:hover .arrowIcon {
+    transform: translateX(0.25rem);
+  }
 }
 
 .rowBook:active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 
 /* Fallback State when API is offline */

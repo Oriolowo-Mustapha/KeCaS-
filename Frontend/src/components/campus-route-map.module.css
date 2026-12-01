@@ -277,6 +277,9 @@
   border-radius: 50%;
   background: var(--pin-color);
   box-shadow: 0 0 0 1px var(--pin-color);
+  transition:
+    background-color var(--t-hover) ease,
+    box-shadow var(--t-hover) ease;
 }
 
 .mapPin[data-route-role="origin"] {
@@ -303,4 +306,28 @@
   background: var(--color-sand-light);
   color: var(--color-forest);
   cursor: pointer;
+}
+
+.mapReset:hover,
+.mapPopupAction:hover {
+  border-color: var(--color-forest);
+  background: var(--color-sand);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .routeTrace {
+    animation: traceRoute var(--t-route-trace) var(--ease-out);
+  }
+
+  @keyframes traceRoute {
+    from {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+    }
+
+    to {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 0;
+    }
+  }
 }

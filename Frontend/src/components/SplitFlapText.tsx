@@ -1,9 +1,5 @@
-"use client";
-
-import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import styles from "./split-flap.module.css";
-
-const GLYPHS = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789-";
 
 export interface SplitFlapTextProps {
   text: string;
@@ -24,64 +20,22 @@ function FlapTile({
   size: "sm" | "md";
   tone: "forest" | "sand";
 }) {
-  const normalized = targetChar.toUpperCase();
-  const [shown, setShown] = useState(normalized);
-  const [flipping, setFlipping] = useState(false);
-  const shownRef = useRef(normalized);
-
-  useEffect(() => {
-    if (shownRef.current === normalized) return;
-
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (reduced || normalized === " ") {
-      const immediate = window.setTimeout(() => {
-        shownRef.current = normalized;
-        setShown(normalized);
-        setFlipping(false);
-      }, 0);
-      return () => window.clearTimeout(immediate);
-    }
-
-    let step = 0;
-    const steps = 3;
-    let intervalId: number | null = null;
-    const startDelay = Math.min(index * 22, 160);
-
-    const timerId = window.setTimeout(() => {
-      setFlipping(true);
-      intervalId = window.setInterval(() => {
-        step += 1;
-        if (step >= steps) {
-          if (intervalId !== null) window.clearInterval(intervalId);
-          shownRef.current = normalized;
-          setShown(normalized);
-          setFlipping(false);
-          return;
-        }
-        const seed = (normalized.charCodeAt(0) + step * 7 + index * 3) % GLYPHS.length;
-        const nextGlyph = GLYPHS[seed] ?? normalized;
-        shownRef.current = nextGlyph;
-        setShown(nextGlyph);
-      }, 42);
-    }, startDelay);
-
-    return () => {
-      window.clearTimeout(timerId);
-      if (intervalId !== null) window.clearInterval(intervalId);
-    };
-  }, [normalized, index]);
-
   return (
     <span
       className={`${styles.cell} ${size === "md" ? styles.cellMd : styles.cellSm} ${
         tone === "sand" ? styles.toneSand : styles.toneForest
-      } ${flipping ? styles.cellFlipping : ""}`}
+      }`}
       aria-hidden="true"
     >
-      <span className={styles.char}>{shown === " " ? "\u00A0" : shown}</span>
+      {targetChar !== " " ? (
+        <span
+          key={targetChar}
+          className={styles.char}
+          style={{ "--flap-delay": `${Math.min(index * 16, 96)}ms` } as CSSProperties}
+        >
+          {targetChar}
+        </span>
+      ) : null}
       <span className={styles.seam} />
     </span>
   );

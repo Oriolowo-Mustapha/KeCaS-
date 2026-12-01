@@ -13,6 +13,7 @@ interface Props {
 
 const imageBounds = L.latLngBounds([[-CAMPUS_IMAGE.height, 0], [0, CAMPUS_IMAGE.width]]);
 const toLatLng = ([x, y]: MapPoint): L.LatLngTuple => [-y, x];
+const allowsMapMotion = () => window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
 
 export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -29,12 +30,16 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
   useEffect(() => {
     if (!container.current) return;
 
+    const animate = allowsMapMotion();
     const map = L.map(container.current, {
       crs: L.CRS.Simple,
       minZoom: -4,
       maxZoom: 2,
       zoomSnap: 0.25,
       scrollWheelZoom: false,
+      zoomAnimation: animate,
+      fadeAnimation: animate,
+      inertia: animate,
     });
     mapRef.current = map;
     L.imageOverlay(CAMPUS_IMAGE.url, imageBounds, { alt: "KeCaS Campus Atlas of FUNAAB" }).addTo(map);
@@ -90,7 +95,13 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
     for (const leg of routeLegs) {
       const points = leg.map(toLatLng);
       L.polyline(points, { color: "#fffdf7", weight: 9, interactive: false }).addTo(layer);
-      L.polyline(points, { color: "#7c28a4", weight: 5, interactive: false }).addTo(layer);
+      const trace = L.polyline(points, {
+        color: "#7c28a4",
+        weight: 5,
+        interactive: false,
+        className: styles.routeTrace,
+      }).addTo(layer);
+      trace.getElement()?.setAttribute("pathLength", "1");
     }
 
     for (const [index, code] of activeStops.entries()) {
@@ -108,7 +119,7 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
       const landmark = campusLandmark(code);
       if (landmark) bounds.extend(toLatLng(landmark.pin));
     }
-    mapRef.current?.fitBounds(bounds, { padding: [48, 48], maxZoom: 0 });
+    mapRef.current?.fitBounds(bounds, { padding: [48, 48], maxZoom: 0, animate: allowsMapMotion() });
   }
 
   return (
@@ -120,7 +131,11 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
             Fit route
           </button>
         ) : null}
-        <button type="button" className={styles.mapReset} onClick={() => mapRef.current?.fitBounds(imageBounds)}>
+        <button
+          type="button"
+          className={styles.mapReset}
+          onClick={() => mapRef.current?.fitBounds(imageBounds, { animate: allowsMapMotion() })}
+        >
           Full map
         </button>
       </div>

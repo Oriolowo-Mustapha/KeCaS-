@@ -25,7 +25,7 @@ function outcomeView(outcome: VerifyOutcome) {
   switch (outcome.kind) {
     case "found":
       return (
-        <div className={styles.result} data-ui>
+        <div className={styles.result} data-motion="feedback" data-ui>
           <div className={styles.resultHead}>
             <SplitFlapText
               text={outcome.vehicle.plateNumber}
@@ -51,13 +51,13 @@ function outcomeView(outcome: VerifyOutcome) {
       );
     case "limited":
       return (
-        <div className={`${styles.result} ${styles.resultWarn}`} role="status">
+        <div className={`${styles.result} ${styles.resultWarn}`} data-motion="feedback" role="status">
           <p className={styles.driverName}>{outcome.message}</p>
         </div>
       );
     default:
       return (
-        <div className={`${styles.result} ${styles.resultWarn}`} role="status">
+        <div className={`${styles.result} ${styles.resultWarn}`} data-motion="feedback" role="status">
           <p>{outcome.message}</p>
         </div>
       );

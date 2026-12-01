@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { useAuthSession } from "@/components/useAuthSession";
 import { isStaffRole } from "@/lib/auth-validation";
 import type { Route } from "@/lib/schemas";
@@ -12,7 +12,7 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
   const { user, dashboardHref } = useAuthSession();
   const [routeCode, setRouteCode] = useState("");
   const [seats, setSeats] = useState(1);
-  const [tearing, setTearing] = useState(false);
+  const [navigating, startNavigation] = useTransition();
 
   useEffect(() => {
     const onSelectRoute = (event: Event) => {
@@ -30,7 +30,7 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
 
   function request(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canContinue || tearing) return;
+    if (!canContinue || navigating) return;
 
     const params = new URLSearchParams({ route: chosen, seats: String(seats) });
     const target =
@@ -40,19 +40,9 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
           ? dashboardHref
           : `/signin?${params.toString()}`;
 
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (reduced) {
+    startNavigation(() => {
       router.push(target);
-      return;
-    }
-
-    setTearing(true);
-    window.setTimeout(() => {
-      router.push(target);
-    }, 180);
+    });
   }
 
   return (
@@ -68,7 +58,7 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
       </div>
 
       <form
-        className={`${styles.ticket} ${tearing ? styles.ticketTearing : ""}`}
+        className={`${styles.ticket} ${navigating ? styles.ticketTearing : ""}`}
         onSubmit={request}
       >
         <div className={styles.ticketMain}>
@@ -152,10 +142,10 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
           <button
             className={`button ${styles.primary}`}
             type="submit"
-            disabled={!canContinue || tearing}
+            disabled={!canContinue || navigating}
           >
             <span>
-              {tearing
+              {navigating
                 ? "Opening pass…"
                 : user && !isStaffRole(user.roles)
                   ? "Assign ride"

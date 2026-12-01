@@ -102,7 +102,12 @@
 
 .station:hover .stationCard {
   border-color: var(--color-electric-ink);
-  transform: translateY(-2px);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .station:hover .stationCard {
+    transform: translateY(-2px);
+  }
 }
 
 .phase {

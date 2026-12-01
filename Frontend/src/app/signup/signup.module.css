@@ -185,6 +185,10 @@
   background: var(--color-electric-ink);
 }
 
+.submit:active:not(:disabled) {
+  scale: var(--press-scale);
+}
+
 .submit:disabled {
   cursor: not-allowed;
   opacity: 0.62;

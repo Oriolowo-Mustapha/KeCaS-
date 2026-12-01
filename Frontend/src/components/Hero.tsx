@@ -56,7 +56,7 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
 
   function selectRouteForBooking(code: string) {
     window.dispatchEvent(new CustomEvent("kecas:select-route", { detail: code }));
-    document.getElementById("book")?.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("book")?.scrollIntoView();
   }
 
   return (

@@ -91,11 +91,16 @@
   block-size: 100%;
   object-fit: cover;
   object-position: center 62%;
-  transition: transform 600ms var(--ease-expo);
 }
 
-.plateWrap:hover .platePhoto {
-  transform: scale(1.025);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .platePhoto {
+    transition: transform var(--t-overlay) var(--ease-expo);
+  }
+
+  .plateWrap:hover .platePhoto {
+    transform: scale(1.025);
+  }
 }
 
 .photoCaption {
@@ -214,7 +219,7 @@
 }
 
 .sampleBtn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--press-scale));
 }
 
 .sampleBtn:disabled {

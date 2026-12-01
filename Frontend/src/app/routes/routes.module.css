@@ -169,7 +169,7 @@
 }
 
 .filter:active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 
 .filterActive {
@@ -331,7 +331,7 @@
 }
 
 .rowBook:active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 
 .emptyState {

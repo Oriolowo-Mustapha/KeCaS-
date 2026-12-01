@@ -52,8 +52,10 @@
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --t-press: 140ms;
   --t-hover: 160ms;
-  --t-ui: 200ms;
-  --t-flap: 280ms;
+  --t-ui: 220ms;
+  --t-overlay: 280ms;
+  --t-route-trace: 540ms;
+  --press-scale: 1;
 
   color-scheme: light;
 }
@@ -64,7 +66,6 @@
 
 html {
   min-block-size: 100%;
-  scroll-behavior: smooth;
   background: var(--bg);
 }
 
@@ -123,6 +124,14 @@ button {
   cursor: pointer;
 }
 
+:where(button, input, select, textarea, a) {
+  transition:
+    background-color var(--t-hover) ease,
+    border-color var(--t-hover) ease,
+    color var(--t-hover) ease,
+    text-decoration-color var(--t-hover) ease;
+}
+
 input,
 select,
 textarea {
@@ -177,7 +186,7 @@ svg {
 }
 
 .button:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 
 .button:disabled {
@@ -197,17 +206,34 @@ svg {
   border: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+/* Keep route and feedback content visible while it settles into place. */
+@keyframes kecas-arrive {
+  from {
+    opacity: 0.82;
+    translate: 0 0.25rem;
+  }
+}
+
+@keyframes kecas-feedback {
+  from {
+    opacity: 0.76;
+  }
+}
+
+:where(main) :where([role="alert"], [data-motion="feedback"]) {
+  animation: kecas-feedback var(--t-ui) ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --press-scale: 0.98;
   }
 
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  html {
+    scroll-behavior: smooth;
+  }
+
+  :where(main) :where(h1) {
+    animation: kecas-arrive var(--t-overlay) var(--ease-expo);
   }
 }

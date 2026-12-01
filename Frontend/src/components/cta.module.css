@@ -158,15 +158,22 @@
   background: var(--color-sand);
   color: var(--color-forest);
   transform-origin: left center;
-  transition: transform 240ms var(--ease-expo);
 }
 
-.ticket:hover .ticketStub {
-  transform: translateX(4px) rotate(0.75deg);
+@media (prefers-reduced-motion: no-preference) {
+  .ticketStub {
+    transition: transform var(--t-overlay) var(--ease-expo);
+  }
+
+  .ticketTearing .ticketStub {
+    transform: translateX(8px) rotate(1deg);
+  }
 }
 
-.ticketTearing .ticketStub {
-  transform: translateX(14px) rotate(2.5deg);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ticket:not(.ticketTearing):has(button[type="submit"]:hover:not(:disabled)) .ticketStub {
+    transform: translateX(3px);
+  }
 }
 
 .stubMeta {
@@ -248,7 +255,13 @@
     border-radius: 0 0 var(--radius-card) var(--radius-card);
   }
 
-  .ticket:hover .ticketStub {
-    transform: translateY(3px);
+  @media (prefers-reduced-motion: no-preference) {
+    .ticketTearing .ticketStub {
+      transform: translateY(4px);
+    }
+
+    .ticket:not(.ticketTearing):has(button[type="submit"]:hover:not(:disabled)) .ticketStub {
+      transform: none;
+    }
   }
 }
