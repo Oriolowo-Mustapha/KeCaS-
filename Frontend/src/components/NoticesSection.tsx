@@ -15,32 +15,35 @@ const dayFormat = new Intl.DateTimeFormat("en-NG", {
   year: "numeric",
 });
 
-export function NoticesSection({ notices }: { notices: Notice[] | null }) {
-  const currentNotices =
-    notices === null
-      ? []
-      : [...notices]
-          .sort(
-            (a, b) =>
-              new Date(b.publishAtUtc).getTime() -
-              new Date(a.publishAtUtc).getTime(),
-          )
-          .slice(0, 5);
+const PREVIEW_LIMIT = 3;
+
+interface Props {
+  notices: Notice[] | null;
+  preview?: boolean;
+}
+
+export function NoticesSection({ notices, preview = false }: Props) {
+  const sorted = [...(notices ?? [])].sort(
+    (a, b) => Date.parse(b.publishAtUtc) - Date.parse(a.publishAtUtc),
+  );
+  const currentNotices = preview ? sorted.slice(0, PREVIEW_LIMIT) : sorted;
+  const Heading = preview ? "h2" : "h1";
+  const NoticeHeading = preview ? "h3" : "h2";
 
   return (
-    <section className={styles.section} id="notices" aria-labelledby="notices-title">
+    <section className={preview ? styles.section : `${styles.section} ${styles.fullPage}`} id="notices" aria-labelledby="notices-title">
       <header className={styles.sectionHead}>
         <div>
-          <h2 className={styles.title} id="notices-title">
+          <Heading className={styles.title} id="notices-title">
             Service notices
-          </h2>
+          </Heading>
           <p className={styles.intro}>
             Updates that affect campus routes, schedules, and rank operations
           </p>
         </div>
-        <a className={styles.boardLink} href="#routes">
-          Return to route board
-        </a>
+        <Link className={styles.boardLink} href={preview ? "/notices" : "/routes"}>
+          {preview ? "View all service notices" : "Back to route board"}
+        </Link>
       </header>
 
       {notices === null || currentNotices.length === 0 ? (
@@ -50,32 +53,32 @@ export function NoticesSection({ notices }: { notices: Notice[] | null }) {
               <span className={styles.statusDot} aria-hidden="true" />
               <span>Union Dispatch Desk</span>
             </span>
-            <h3>
+            <NoticeHeading className={styles.statusTitle}>
               {notices === null
                 ? "Service notices are offline right now"
                 : "No active service notices posted"}
-            </h3>
+            </NoticeHeading>
             <p>
               {notices === null
-                ? "Check the route board above or ask at the main campus rank while the live feed reconnects."
-                : "All campus keke, cab, and shuttle routes are running without active disruptions."}
+                ? "Check the route board or ask at the main campus rank while the live feed reconnects."
+                : "Check back for updates from the union office."}
             </p>
           </div>
           <div className={styles.statusActions}>
-            <a href="#routes" className={styles.statusActionPrimary}>
+            <Link href="/routes" className={styles.statusActionPrimary}>
               View route board
-            </a>
+            </Link>
             <Link href="/book" className={styles.statusActionSecondary}>
               Passenger desk
             </Link>
           </div>
         </div>
       ) : (
-        <div className={styles.noticeList}>
+        <ol className={styles.noticeList} role="list">
           {currentNotices.map((notice) => {
             const urgent = notice.category === "SERVICE" || notice.category === "ROUTE";
             return (
-              <article className={styles.notice} key={notice.id}>
+              <li className={styles.notice} key={notice.id}>
                 <div className={styles.noticeMeta}>
                   <span
                     className={`${styles.category} ${
@@ -88,12 +91,12 @@ export function NoticesSection({ notices }: { notices: Notice[] | null }) {
                     {dayFormat.format(new Date(notice.publishAtUtc))}
                   </time>
                 </div>
-                <h3 className={styles.noticeTitle}>{notice.title}</h3>
+                <NoticeHeading className={styles.noticeTitle}>{notice.title}</NoticeHeading>
                 <p className={styles.noticeBody}>{notice.body}</p>
-              </article>
+              </li>
             );
           })}
-        </div>
+        </ol>
       )}
     </section>
   );

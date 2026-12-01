@@ -27,7 +27,7 @@ export default async function Home() {
         <CampusRouteMap routes={routes ?? []} fares={fares ?? []} />
         <VerifySection />
         <SlipSection />
-        <NoticesSection notices={notices} />
+        <NoticesSection notices={notices} preview />
         <CtaSection routes={routes} />
       </main>
       <Footer />

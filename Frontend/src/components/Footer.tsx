@@ -31,7 +31,7 @@ export function Footer() {
           <h2>Go to</h2>
           <Link href="/routes">Route board</Link>
           <Link href="/#verify">Check a vehicle</Link>
-          <Link href="/#notices">Service notices</Link>
+          <Link href="/notices">Service notices</Link>
           <Link href="/#book">Request a seat</Link>
           {user && dashboardHref ? (
             <Link href={dashboardHref}>Dashboard</Link>

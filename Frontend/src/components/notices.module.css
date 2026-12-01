@@ -47,6 +47,22 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   gap: 0.875rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.fullPage {
+  min-block-size: 55svh;
+  align-content: start;
+}
+
+.fullPage .noticeList {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fullPage .noticeBody {
+  max-inline-size: 75ch;
 }
 
 .notice {
@@ -145,7 +161,7 @@
   background: var(--color-electric);
 }
 
-.statusCopy h3 {
+.statusTitle {
   color: #fff;
   font-size: 1.125rem;
   font-weight: 600;
