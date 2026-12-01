@@ -1,40 +1,36 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { RouteSequence } from "@/components/RouteSequence";
 import { getAvailability, type AvailabilityResponse } from "@/lib/app-api";
-import {
-  FUNAAB_CORE_BOUNDS,
-  FUNAAB_FULL_BOUNDS,
-  FUNAAB_ROADS,
-  FUNAAB_STOPS,
-  buildGoogleMapsDirectionsUrl,
-  findShortestCampusRoute,
-  projectGeoToSvg,
-  type VehicleClass,
-} from "@/lib/funaab-router";
+import type { VehicleClass } from "@/lib/funaab-router";
+import { CAMPUS_LANDMARKS, campusLandmark, traceCampusLeg } from "@/lib/funaab-campus-map";
 import { buildExplorerGraph, filterExplorerRoutes } from "@/lib/route-explorer";
 import { naira, type FareItem, type Route } from "@/lib/schemas";
 import styles from "./campus-route-map.module.css";
+
+const FunaabLeafletMap = dynamic(
+  () => import("./FunaabLeafletMap").then((m) => m.FunaabLeafletMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className={styles.mapLoading}>Loading interactive campus map…</div>
+    ),
+  },
+);
 
 interface Props {
   routes: Route[];
   fares: FareItem[];
 }
 
-const LINE_COLORS: Record<VehicleClass, string> = {
-  KEKE: "#173b2d",
-  CAB: "#9b36e8",
-  SHUTTLE: "#24663d",
-};
-
 export function CampusRouteMap({ routes, fares }: Props) {
   const [mode, setMode] = useState<"planner" | "posted">("planner");
-  const [fromCode, setFromCode] = useState("CAMP");
+  const [fromCode, setFromCode] = useState("GATE");
   const [toCode, setToCode] = useState("SEN");
   const [plannerClass, setPlannerClass] = useState<VehicleClass>("KEKE");
-  const [mapScope, setMapScope] = useState<"full" | "core">("full");
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"ALL" | VehicleClass>("ALL");
@@ -60,67 +56,37 @@ export function CampusRouteMap({ routes, fares }: Props) {
   const activePostedRoute =
     visibleRoutes.find((r) => r.code === selectedRouteCode) ??
     visibleRoutes[0] ??
-    graph.routes[0] ??
     null;
 
-  const plan = useMemo(
-    () => findShortestCampusRoute(fromCode, toCode, plannerClass),
-    [fromCode, toCode, plannerClass],
-  );
+  const origin = campusLandmark(fromCode);
+  const destination = campusLandmark(toCode);
+  const hasPath = origin && destination && traceCampusLeg(fromCode, toCode).length > 0;
 
   const matchingPostedRoutes = useMemo(() => {
-    if (!plan) return [];
-    return graph.routes.filter(
-      (r) =>
-        r.stops.some((s) => s.stopCode === plan.fromCode) &&
-        r.stops.some((s) => s.stopCode === plan.toCode),
-    );
-  }, [graph.routes, plan]);
+    return graph.routes.filter((route) => {
+      if (route.category !== plannerClass) return false;
+      const codes = route.stops.map((stop) => campusLandmark(stop.stopCode)?.code);
+      const start = codes.indexOf(fromCode);
+      return start >= 0 && codes.indexOf(toCode, start + 1) > start;
+    });
+  }, [graph.routes, fromCode, toCode, plannerClass]);
 
-  const bounds = mapScope === "core" ? FUNAAB_CORE_BOUNDS : FUNAAB_FULL_BOUNDS;
-  const visibleStops = useMemo(
+  const activeStops = useMemo(
     () =>
-      FUNAAB_STOPS.filter(
-        (s) =>
-          s.lat >= bounds.minLat - 0.001 &&
-          s.lat <= bounds.maxLat + 0.001 &&
-          s.lng >= bounds.minLng - 0.001 &&
-          s.lng <= bounds.maxLng + 0.001,
-      ),
-    [bounds],
+      mode === "planner"
+        ? (fromCode === toCode ? [fromCode] : [fromCode, toCode])
+        : (activePostedRoute?.stops.map((s) => s.stopCode) ?? []),
+    [mode, fromCode, toCode, activePostedRoute],
   );
 
-  const posMap = useMemo(() => {
-    const m = new Map<string, { x: number; y: number }>();
-    for (const s of FUNAAB_STOPS) {
-      m.set(s.code, projectGeoToSvg(s.lat, s.lng, bounds, 760, 420, 42));
+  const handleSelectStop = (stopCode: string, role: "from" | "to") => {
+    setMode("planner");
+    if (role === "from") {
+      setFromCode(stopCode);
+    } else {
+      setToCode(stopCode);
     }
-    return m;
-  }, [bounds]);
-
-  const highlightedEdges = useMemo(() => {
-    const set = new Set<string>();
-    const seq =
-      mode === "planner"
-        ? (plan?.stops.map((s) => s.stopCode) ?? [])
-        : (activePostedRoute?.stops.map((s) => s.stopCode) ?? []);
-    for (let i = 1; i < seq.length; i++) {
-      set.add(`${seq[i - 1]}->${seq[i]}`);
-      set.add(`${seq[i]}->${seq[i - 1]}`);
-    }
-    return set;
-  }, [mode, plan, activePostedRoute]);
-
-  const highlightedStops = useMemo(() => {
-    const seq =
-      mode === "planner"
-        ? (plan?.stops.map((s) => s.stopCode) ?? [])
-        : (activePostedRoute?.stops.map((s) => s.stopCode) ?? []);
-    return new Set(seq);
-  }, [mode, plan, activePostedRoute]);
-
-  const gmapsUrl = buildGoogleMapsDirectionsUrl(fromCode, toCode);
-  const recommendedRoute = matchingPostedRoutes[0] ?? activePostedRoute;
+  };
 
   return (
     <section className={styles.section} id="explore" aria-labelledby="campus-map-title">
@@ -131,7 +97,7 @@ export function CampusRouteMap({ routes, fares }: Props) {
               FUNAAB campus road map &amp; route finder
             </h2>
             <p className={styles.sub}>
-              Mapped along Alabata Road, Ceremonial Road, Colamrud Path, and Fadama Road across 20 FUNAAB stops.
+              Choose two landmarks to trace a route on the illustrated campus map.
             </p>
           </div>
           {availability && availability.items.length > 0 ? (
@@ -168,22 +134,6 @@ export function CampusRouteMap({ routes, fares }: Props) {
             </button>
           </div>
 
-          <div className={styles.chips} role="group" aria-label="Map zoom">
-            <button
-              type="button"
-              className={`${styles.chip} ${mapScope === "full" ? styles.chipActive : ""}`}
-              onClick={() => setMapScope("full")}
-            >
-              Camp → Campus (Full)
-            </button>
-            <button
-              type="button"
-              className={`${styles.chip} ${mapScope === "core" ? styles.chipActive : ""}`}
-              onClick={() => setMapScope("core")}
-            >
-              Main Campus Core
-            </button>
-          </div>
         </div>
 
         {mode === "planner" ? (
@@ -194,7 +144,7 @@ export function CampusRouteMap({ routes, fares }: Props) {
               onChange={(e) => setFromCode(e.target.value)}
               aria-label="Origin FUNAAB stop"
             >
-              {FUNAAB_STOPS.map((s) => (
+              {CAMPUS_LANDMARKS.map((s) => (
                 <option key={s.code} value={s.code}>
                   From: {s.name} ({s.code})
                 </option>
@@ -206,7 +156,7 @@ export function CampusRouteMap({ routes, fares }: Props) {
               onChange={(e) => setToCode(e.target.value)}
               aria-label="Destination FUNAAB stop"
             >
-              {FUNAAB_STOPS.map((s) => (
+              {CAMPUS_LANDMARKS.map((s) => (
                 <option key={s.code} value={s.code}>
                   To: {s.name} ({s.code})
                 </option>
@@ -252,102 +202,30 @@ export function CampusRouteMap({ routes, fares }: Props) {
 
         <div className={styles.grid}>
           <div className={styles.mapCard}>
-            <div className={styles.svgWrap}>
-              <svg
-                viewBox="0 0 760 420"
-                width="100%"
-                height="420"
-                role="img"
-                aria-label="Geographic road map of FUNAAB campus"
-              >
-                <rect width="760" height="420" rx="8" fill="#f3ecd9" />
+            <div className={styles.mapViewport}>
+              <FunaabLeafletMap
+                activeStops={activeStops}
+                onSelectStop={handleSelectStop}
+              />
+            </div>
 
-                {/* Road segments */}
-                {FUNAAB_ROADS.map((road) => {
-                  const p1 = posMap.get(road.from);
-                  const p2 = posMap.get(road.to);
-                  if (!p1 || !p2) return null;
-                  const fromStop = FUNAAB_STOPS.find((s) => s.code === road.from);
-                  const toStop = FUNAAB_STOPS.find((s) => s.code === road.to);
-                  if (
-                    mapScope === "core" &&
-                    (!visibleStops.some((s) => s.code === fromStop?.code) ||
-                      !visibleStops.some((s) => s.code === toStop?.code))
-                  ) {
-                    return null;
-                  }
-                  const active = highlightedEdges.has(`${road.from}->${road.to}`);
-                  return (
-                    <line
-                      key={`${road.from}-${road.to}`}
-                      x1={p1.x}
-                      y1={p1.y}
-                      x2={p2.x}
-                      y2={p2.y}
-                      stroke={
-                        active
-                          ? LINE_COLORS[mode === "planner" ? plannerClass : (activePostedRoute?.category ?? "KEKE")]
-                          : "#c2b89f"
-                      }
-                      strokeWidth={active ? 5.5 : 2.5}
-                      strokeLinecap="round"
-                    />
-                  );
-                })}
-
-                {/* Station pins */}
-                {visibleStops.map((stop) => {
-                  const pos = posMap.get(stop.code);
-                  if (!pos) return null;
-                  const onPath = highlightedStops.has(stop.code);
-                  const isOrigin = mode === "planner" && stop.code === fromCode;
-                  const isDest = mode === "planner" && stop.code === toCode;
-                  return (
-                    <g
-                      key={stop.code}
-                      style={{ cursor: "pointer" }}
-                      onClick={() => {
-                        if (mode === "planner") {
-                          if (stop.code === fromCode) return;
-                          setToCode(stop.code);
-                        } else {
-                          const match = visibleRoutes.find((r) =>
-                            r.stops.some((s) => s.stopCode === stop.code),
-                          );
-                          if (match) setSelectedRouteCode(match.code);
-                        }
-                      }}
-                    >
-                      <circle
-                        cx={pos.x}
-                        cy={pos.y}
-                        r={isOrigin || isDest ? 8.5 : onPath ? 6.5 : 4.5}
-                        fill={
-                          isOrigin
-                            ? "#24663d"
-                            : isDest
-                              ? "#9b36e8"
-                              : onPath
-                                ? "#173b2d"
-                                : "#fffdf7"
-                        }
-                        stroke="#173b2d"
-                        strokeWidth={2}
-                      />
-                      <text
-                        x={pos.x}
-                        y={pos.y - 10}
-                        textAnchor="middle"
-                        fontSize="10"
-                        fontWeight={onPath ? "700" : "500"}
-                        fill="#173b2d"
-                      >
-                        {stop.shortLabel}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
+            <div className={styles.mapLegend} aria-label="Map legend">
+              <span className={styles.legendItem}>
+                <span className={styles.legendDot} style={{ background: "#14532d" }} />
+                Origin
+              </span>
+              <span className={styles.legendItem}>
+                <span className={styles.legendDot} style={{ background: "#7c28a4" }} />
+                Destination
+              </span>
+              <span className={styles.legendItem}>
+                <span className={styles.legendDot} style={{ background: "#7c28a4" }} />
+                Active route
+              </span>
+              <span className={styles.legendItem}>
+                <span className={styles.legendDot} style={{ background: "#475569" }} />
+                Campus stop (click to set)
+              </span>
             </div>
 
             {mode === "posted" && visibleRoutes.length > 0 ? (
@@ -367,78 +245,33 @@ export function CampusRouteMap({ routes, fares }: Props) {
           </div>
 
           <aside className={styles.detailCard} aria-label="Route plan and details">
-            {mode === "planner" && plan ? (
+            {mode === "planner" ? (
               <>
                 <h3 className={styles.title} style={{ fontSize: "1.25rem" }}>
-                  {plan.fromCode} → {plan.toCode}
+                  {origin?.name} → {destination?.name}
                 </h3>
-                <div className={styles.detailMeta}>
-                  <span className={styles.badge}>{plan.category}</span>
-                  <span className={styles.badge}>
-                    {(plan.totalDistanceMeters / 1000).toFixed(2)} km
-                  </span>
-                  <span className={styles.badge}>{plan.totalMinutes} min est.</span>
-                </div>
-                <p className={styles.sub} style={{ marginBottom: "0.75rem" }}>
-                  <strong>Roads:</strong> {plan.roadNames.join(" → ") || "Same stop"}
+                <p className={styles.sub}>
+                  {fromCode === toCode
+                    ? "Choose a different destination."
+                    : hasPath
+                      ? "The highlighted line follows the roads shown on the campus map. The pins mark the landmarks."
+                      : "This map does not show a connecting road."}
                 </p>
-
-                <RouteSequence
-                  route={{
-                    code: `${plan.fromCode}-${plan.toCode}`,
-                    name: "Road Path",
-                    stops: plan.stops.map((s) => ({
-                      stopCode: s.stopCode,
-                      stopName: s.stopName,
-                      seq: s.seq,
-                      minsFromStart: s.minsFromStart,
-                    })),
-                  }}
-                  orientation="vertical"
-                  compact
-                />
-
                 {matchingPostedRoutes.length > 0 ? (
-                  <div style={{ marginTop: "0.875rem", fontSize: "0.875rem" }}>
-                    <strong>Matching KeCaS routes:</strong>
-                    <div className={styles.routeList}>
-                      {matchingPostedRoutes.map((r) => (
-                        <Link
-                          key={r.code}
-                          href={`/book?route=${encodeURIComponent(r.code)}`}
-                          className={styles.routeBtn}
-                        >
-                          {r.code} ({r.fareKobo !== null ? naira(r.fareKobo) : "Ask rank"})
-                        </Link>
-                      ))}
-                    </div>
+                  <div className={styles.routeList} aria-label="Matching routes to book">
+                    {matchingPostedRoutes.map((route) => (
+                      <Link
+                        key={route.code}
+                        href={`/book?route=${encodeURIComponent(route.code)}`}
+                        className={styles.routeBtn}
+                      >
+                        {route.code} · {route.fareKobo !== null ? naira(route.fareKobo) : "Ask at rank"}
+                      </Link>
+                    ))}
                   </div>
-                ) : null}
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "1rem" }}>
-                  <Link
-                    href={
-                      recommendedRoute
-                        ? `/book?route=${encodeURIComponent(recommendedRoute.code)}`
-                        : "/book"
-                    }
-                    className={styles.bookBtn}
-                    style={{ marginTop: 0 }}
-                  >
-                    Book seat →
-                  </Link>
-                  {gmapsUrl ? (
-                    <a
-                      href={gmapsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={styles.routeBtn}
-                      style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
-                    >
-                      Open in Google Maps ↗
-                    </a>
-                  ) : null}
-                </div>
+                ) : (
+                  <p className={styles.sub}>No posted {plannerClass.toLowerCase()} route serves both stops in this order.</p>
+                )}
               </>
             ) : activePostedRoute ? (
               <>
@@ -456,6 +289,9 @@ export function CampusRouteMap({ routes, fares }: Props) {
                   </span>
                 </div>
                 <RouteSequence route={activePostedRoute} orientation="vertical" compact />
+                {activeStops.some((code) => !campusLandmark(code)) ? (
+                  <p className={styles.sub}>This route includes stops beyond the illustrated map or without a confirmed landmark.</p>
+                ) : null}
                 <Link
                   href={`/book?route=${encodeURIComponent(activePostedRoute.code)}`}
                   className={styles.bookBtn}
@@ -464,7 +300,7 @@ export function CampusRouteMap({ routes, fares }: Props) {
                 </Link>
               </>
             ) : (
-              <p className={styles.sub}>Select any two FUNAAB stops to compute the road route.</p>
+              <p className={styles.sub}>No posted routes found.</p>
             )}
           </aside>
         </div>

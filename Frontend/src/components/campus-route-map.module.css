@@ -96,12 +96,18 @@
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
 }
 
-.mapCard,
+.mapCard {
+  padding: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: #fffdf7;
+}
+
 .detailCard {
   padding: 1.25rem;
   border: 1px solid var(--border);
@@ -109,9 +115,47 @@
   background: #fffdf7;
 }
 
-.svgWrap {
+.mapViewport {
+  position: relative;
   inline-size: 100%;
-  overflow-x: auto;
+  aspect-ratio: 1247 / 834;
+  min-block-size: 20rem;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.mapLoading {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--color-forest);
+  background: var(--color-sand-light);
+  font-size: 0.875rem;
+}
+
+.mapLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem 1rem;
+  padding: 0.625rem 0.25rem 0.125rem;
+  font-size: 0.75rem;
+  color: var(--color-forest);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.legendDot {
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: 999px;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
 }
 
 .detailMeta {
@@ -184,4 +228,39 @@
   .grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+}
+
+.mapFrame {
+  position: absolute;
+  inset: 0;
+}
+
+.mapSurface {
+  height: 100%;
+  background: var(--color-sand-light);
+}
+
+.mapReset {
+  position: absolute;
+  z-index: 500;
+  inset-block-start: 0.65rem;
+  inset-inline-end: 0.65rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: #fffdf7;
+  color: var(--color-forest);
+  cursor: pointer;
+}
+
+.mapPopupAction {
+  display: block;
+  margin-block-start: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--color-sand-light);
+  color: var(--color-forest);
+  cursor: pointer;
 }
