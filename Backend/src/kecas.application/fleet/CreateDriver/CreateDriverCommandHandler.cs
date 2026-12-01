@@ -8,16 +8,18 @@ internal sealed class CreateDriverCommandHandler(
     IOperatorRepository operatorRepository,
     IAuditWriter auditWriter,
     IUnitOfWork unitOfWork)
-    : ICommandHandler<CreateDriverCommand, Guid>
+    : ICommandHandler<CreateDriverCommand, CreateDriverResult>
 {
-    public async Task<Result<Guid>> Handle(CreateDriverCommand command, CancellationToken cancellationToken)
+    private const string LicencePrefix = "FUNAAB-DRV-";
+
+    public async Task<Result<CreateDriverResult>> Handle(CreateDriverCommand command, CancellationToken cancellationToken)
     {
         Guid resolvedOperatorId;
         if (command.OperatorId is { } opId && opId != Guid.Empty)
         {
             if (!await operatorRepository.ExistsAsync(opId, cancellationToken))
             {
-                return Result.Failure<Guid>(OperatorErrors.NotFound);
+                return Result.Failure<CreateDriverResult>(OperatorErrors.NotFound);
             }
             resolvedOperatorId = opId;
         }
@@ -27,19 +29,23 @@ internal sealed class CreateDriverCommandHandler(
             var defaultOperator = operators.FirstOrDefault(o => o.IsActive) ?? operators.FirstOrDefault();
             if (defaultOperator is null)
             {
-                return Result.Failure<Guid>(OperatorErrors.NotFound);
+                return Result.Failure<CreateDriverResult>(OperatorErrors.NotFound);
             }
             resolvedOperatorId = defaultOperator.Id;
         }
 
+        var resolvedLicence = string.IsNullOrWhiteSpace(command.LicenceNumber)
+            ? await GenerateNextLicenceNumberAsync(cancellationToken)
+            : command.LicenceNumber.Trim().ToUpperInvariant();
+
         var driverResult = Driver.Create(
             command.UserId,
             resolvedOperatorId,
-            command.LicenceNumber,
+            resolvedLicence,
             command.LicenceExpiry);
         if (driverResult.IsFailure)
         {
-            return Result.Failure<Guid>(driverResult.Error);
+            return Result.Failure<CreateDriverResult>(driverResult.Error);
         }
 
         var driver = driverResult.Value;
@@ -62,6 +68,25 @@ internal sealed class CreateDriverCommandHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return driver.Id;
+        return Result.Success(new CreateDriverResult(driver.Id, driver.LicenceNumber));
+    }
+
+    private async Task<string> GenerateNextLicenceNumberAsync(CancellationToken cancellationToken)
+    {
+        var existing = await driverRepository.ListAsync(1, 500, cancellationToken: cancellationToken);
+        var maxNumber = 0;
+        foreach (var d in existing)
+        {
+            var lic = d.LicenceNumber ?? string.Empty;
+            if (lic.StartsWith(LicencePrefix, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(lic[LicencePrefix.Length..], out var num)
+                && num > maxNumber)
+            {
+                maxNumber = num;
+            }
+        }
+
+        var next = Math.Max(maxNumber + 1, existing.Count + 1);
+        return $"{LicencePrefix}{next:D3}";
     }
 }

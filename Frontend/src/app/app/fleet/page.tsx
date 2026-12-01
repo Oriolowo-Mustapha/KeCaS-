@@ -94,11 +94,11 @@ export default function FleetFaresPage() {
   const [vehCategory, setVehCategory] = useState<VehicleClass>("KEKE");
   const [vehPlate, setVehPlate] = useState("");
   const [vehCapacity, setVehCapacity] = useState("4");
+  const [vehDriverId, setVehDriverId] = useState("");
   const [vehOperatorId, setVehOperatorId] = useState("");
 
   // Add driver form
   const [drvOperatorId, setDrvOperatorId] = useState("");
-  const [drvLicence, setDrvLicence] = useState("");
   const [drvExpiry, setDrvExpiry] = useState("");
 
   // Propose / publish fare
@@ -111,7 +111,7 @@ export default function FleetFaresPage() {
   });
   const [savingCategory, setSavingCategory] = useState<VehicleClass | null>(null);
   const [locCategory, setLocCategory] = useState<VehicleClass>("KEKE");
-  const [locLabel, setLocLabel] = useState("");
+  const [locLabel, setLocLabel] = useState<string>(FUNAAB_STOPS[0].name);
   const [locPrice, setLocPrice] = useState("");
   const [savingLocFare, setSavingLocFare] = useState(false);
   const [fareCategory, setFareCategory] = useState<VehicleClass>("KEKE");
@@ -198,7 +198,12 @@ export default function FleetFaresPage() {
     }
     if (canViewDrivers) {
       listDrivers(1, 50).then((d) => {
-        if (active && d.ok) setDrivers(d.data.items);
+        if (active && d.ok) {
+          setDrivers(d.data.items);
+          if (d.data.items[0]) {
+            setVehDriverId((x) => x || d.data.items[0].id);
+          }
+        }
       });
     }
     if (canProposeFares) {
@@ -248,11 +253,13 @@ export default function FleetFaresPage() {
       setMsg({ kind: "err", text: plateCheck.message });
       return;
     }
+    const selectedDriver = drivers.find((d) => d.id === vehDriverId);
+    const resolvedOperatorId = selectedDriver?.operatorId ?? (vehOperatorId || null);
     const res = await createVehicle({
       plateNumber: plateCheck.normalized,
       category: vehCategory,
       capacity: Number(vehCapacity),
-      operatorId: vehOperatorId || null,
+      operatorId: resolvedOperatorId,
     });
     if (!res.ok) {
       setMsg({ kind: "err", text: res.message });
@@ -268,15 +275,18 @@ export default function FleetFaresPage() {
     setMsg(null);
     const res = await createDriver({
       operatorId: drvOperatorId || null,
-      licenceNumber: drvLicence.trim(),
       licenceExpiry: drvExpiry,
     });
     if (!res.ok) {
       setMsg({ kind: "err", text: res.message });
       return;
     }
-    setMsg({ kind: "ok", text: "Driver registered." });
-    setDrvLicence("");
+    setMsg({
+      kind: "ok",
+      text: res.data.licenceNumber
+        ? `Driver registered (${res.data.licenceNumber}).`
+        : "Driver registered.",
+    });
     refresh();
   }
 
@@ -389,7 +399,6 @@ export default function FleetFaresPage() {
       return;
     }
     setMsg({ kind: "ok", text: `${locCategory} (${trimmedLoc}) fare published at ${formatNaira(Math.round(nairaVal * 100))}.` });
-    setLocLabel("");
     setLocPrice("");
     refresh();
   }
@@ -587,20 +596,30 @@ export default function FleetFaresPage() {
                     />
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label}>Operator</label>
+                    <label className={styles.label}>Registered driver (ownership)</label>
                     <select
                       className={styles.select}
-                      value={vehOperatorId}
-                      onChange={(e) => setVehOperatorId(e.target.value)}
+                      value={vehDriverId}
+                      onChange={(e) => setVehDriverId(e.target.value)}
                     >
-                      {operators.length === 0 ? (
-                        <option value="">Default union operator (auto)</option>
+                      {drivers.length === 0 ? (
+                        <option value="">No drivers yet (default union ownership)</option>
                       ) : (
-                        operators.map((op) => (
-                          <option key={op.id} value={op.id}>
-                            {op.name} ({op.kind})
-                          </option>
-                        ))
+                        drivers.map((d) => {
+                          const op = operators.find((o) => o.id === d.operatorId);
+                          const ownerLabel = op
+                            ? op.kind === "INDEPENDENT"
+                              ? "Personal"
+                              : op.kind === "UNIVERSITY"
+                                ? "University"
+                                : "Cooperative"
+                            : "Union";
+                          return (
+                            <option key={d.id} value={d.id}>
+                              {d.licenceMasked} · {ownerLabel} ({d.status})
+                            </option>
+                          );
+                        })
                       )}
                     </select>
                   </div>
@@ -679,7 +698,7 @@ export default function FleetFaresPage() {
               <form onSubmit={onCreateDriver}>
                 <div className={styles.formGrid}>
                   <div className={styles.field}>
-                    <label className={styles.label}>Operator</label>
+                    <label className={styles.label}>Ownership / Operator</label>
                     <select
                       className={styles.select}
                       value={drvOperatorId}
@@ -690,7 +709,12 @@ export default function FleetFaresPage() {
                       ) : (
                         operators.map((op) => (
                           <option key={op.id} value={op.id}>
-                            {op.name} ({op.kind})
+                            {op.kind === "INDEPENDENT"
+                              ? "Personal / Independent"
+                              : op.kind === "UNIVERSITY"
+                                ? "University owned"
+                                : "Cooperative"}{" "}
+                            ({op.name})
                           </option>
                         ))
                       )}
@@ -700,10 +724,9 @@ export default function FleetFaresPage() {
                     <label className={styles.label}>Licence number</label>
                     <input
                       className={`${styles.input} ${styles.mono}`}
-                      placeholder="FUNAAB-DRV-104"
-                      value={drvLicence}
-                      onChange={(e) => setDrvLicence(e.target.value)}
-                      required
+                      value="Auto (FUNAAB-DRV-###)"
+                      readOnly
+                      disabled
                     />
                   </div>
                   <div className={styles.field}>
@@ -847,25 +870,19 @@ export default function FleetFaresPage() {
                     </select>
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label}>Location / destination</label>
-                    <input
-                      list="kecas-locations"
-                      className={styles.input}
-                      placeholder="e.g. Camp Junction"
+                    <label className={styles.label}>Location / destination (from campus map)</label>
+                    <select
+                      className={styles.select}
                       value={locLabel}
                       onChange={(e) => setLocLabel(e.target.value)}
                       required
-                    />
-                    <datalist id="kecas-locations">
-                      <option value="Camp Junction" />
-                      <option value="Harmony" />
-                      <option value="Town Park" />
-                      <option value="Senate Building" />
-                      <option value="Hostels" />
-                      <option value="Zoo Park" />
-                      <option value="Oluwo" />
-                      <option value="Kofesu" />
-                    </datalist>
+                    >
+                      {FUNAAB_STOPS.map((stop) => (
+                        <option key={stop.code} value={stop.name}>
+                          {stop.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label}>Price (₦)</label>

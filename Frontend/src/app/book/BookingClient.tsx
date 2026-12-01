@@ -10,6 +10,7 @@ import { useTransitStream } from "@/components/app/useTransitStream";
 import { dashboardPathFor, isStaffRole } from "@/lib/auth-validation";
 import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
 import { buildBoardingPassPayload } from "@/lib/qr-svg";
+import { FUNAAB_STOPS } from "@/lib/funaab-router";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
   autoAssignBooking,
@@ -203,8 +204,11 @@ export function BookingClient({
   const selectedClass = vehicleBoard.find((c) => c.category === vehicleCategory);
   const locationFares = selectedClass?.locationFares ?? [];
   const matchedLocationFare = destinationLocation
-    ? locationFares.find((lf) => lf.location === destinationLocation)
+    ? locationFares.find((lf) => lf.location.toLowerCase() === destinationLocation.toLowerCase())
     : undefined;
+  const extraCustomLocations = locationFares.filter(
+    (lf) => !FUNAAB_STOPS.some((s) => s.name.toLowerCase() === lf.location.toLowerCase()),
+  );
   const loadingVehicles = (selectedClass?.loadingVehicles ?? []).filter(
     (v) => v.seatsRemaining >= clampedSeats,
   );
@@ -539,9 +543,21 @@ export function BookingClient({
                         Standard campus ride
                         {selectedClass?.fareKobo ? ` (${formatNaira(selectedClass.fareKobo)}/seat)` : ""}
                       </option>
-                      {locationFares.map((lf) => (
+                      {FUNAAB_STOPS.map((stop) => {
+                        const override = locationFares.find(
+                          (lf) => lf.location.toLowerCase() === stop.name.toLowerCase(),
+                        );
+                        const priceKobo = override?.fareKobo ?? selectedClass?.fareKobo ?? null;
+                        return (
+                          <option key={stop.code} value={stop.name}>
+                            {stop.name}
+                            {priceKobo ? ` (${formatNaira(priceKobo)}/seat${override ? " · special" : ""})` : ""}
+                          </option>
+                        );
+                      })}
+                      {extraCustomLocations.map((lf) => (
                         <option key={lf.location} value={lf.location}>
-                          {lf.location} ({formatNaira(lf.fareKobo)}/seat)
+                          {lf.location} ({formatNaira(lf.fareKobo)}/seat · special)
                         </option>
                       ))}
                     </select>

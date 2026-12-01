@@ -53,7 +53,7 @@ public static class DriverEndpoints
 
             var result = await sender.Send(command, cancellationToken);
             return result.IsSuccess
-                ? Results.Created($"/api/v1/drivers/{result.Value}", new { id = result.Value })
+                ? Results.Created($"/api/v1/drivers/{result.Value.Id}", new { id = result.Value.Id, licenceNumber = result.Value.LicenceNumber })
                 : VehicleEndpoints.ErrorToProblem(result.Error);
         })
         .RequirePermission("vehicles:manage")
@@ -99,7 +99,7 @@ public static class DriverEndpoints
 public sealed record CreateDriverRequest(
     Guid? UserId,
     Guid? OperatorId,
-    string LicenceNumber,
+    string? LicenceNumber,
     DateOnly LicenceExpiry);
 
 public sealed record UpdateDriverRequest(

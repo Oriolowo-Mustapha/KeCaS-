@@ -623,9 +623,9 @@ export const listDrivers = (page = 1, pageSize = 50) =>
 export const createDriver = (body: {
   userId?: string | null;
   operatorId?: string | null;
-  licenceNumber: string;
+  licenceNumber?: string | null;
   licenceExpiry: string;
-}) => apiFetch<{ id: string }>("/api/v1/drivers", { method: "POST", body });
+}) => apiFetch<{ id: string; licenceNumber?: string }>("/api/v1/drivers", { method: "POST", body });
 
 export const updateDriver = (
   id: string,

@@ -10,8 +10,8 @@ internal sealed class CreateDriverCommandValidator : AbstractValidator<CreateDri
             .NotEmpty();
 
         RuleFor(c => c.LicenceNumber)
-            .NotEmpty()
-            .MaximumLength(50);
+            .MaximumLength(50)
+            .When(c => !string.IsNullOrWhiteSpace(c.LicenceNumber));
 
         RuleFor(c => c.LicenceExpiry)
             .NotEmpty();
