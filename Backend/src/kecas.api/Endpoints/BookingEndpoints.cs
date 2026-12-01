@@ -63,6 +63,10 @@ public static class BookingEndpoints
 
             if (result.IsSuccess)
             {
+                if (result.Value.AssignmentMode == "FIFO_NEXT_DRIVER")
+                {
+                    eventBus.Publish(new TransitEvent("trips", "trip.created", result.Value.TripId.ToString(), DateTime.UtcNow));
+                }
                 eventBus.Publish(new TransitEvent("bookings", "booking.confirmed", result.Value.BookingId.ToString(), DateTime.UtcNow));
                 return Results.Created($"/api/v1/bookings/{result.Value.BookingId}", result.Value);
             }

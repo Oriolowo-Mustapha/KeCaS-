@@ -70,6 +70,14 @@ export interface AutoAssignBookingResponse {
   endsAtUtc: string;
   farePerSeatKobo: number | null;
   totalFareKobo: number | null;
+  assignmentMode: "FILLING_LOADING_VEHICLE" | "FIFO_NEXT_DRIVER";
+}
+
+export interface RouteQueueItem {
+  routeCode: string;
+  loadingVehicles: number;
+  openLoadingSeats: number;
+  freeVehiclesInQueue: number;
 }
 
 export interface TripItem {
@@ -379,6 +387,9 @@ export async function getPublicRoutes(): Promise<ApiResult<Route[]>> {
 
 export const getAvailability = () =>
   apiFetch<AvailabilityResponse>("/api/v1/public/availability");
+
+export const getRouteQueueStatus = () =>
+  apiFetch<RouteQueueItem[]>("/api/v1/public/route-queue");
 
 // ── Bookings ──
 export const listBookableTrips = (routeCode: string, signal?: AbortSignal) =>

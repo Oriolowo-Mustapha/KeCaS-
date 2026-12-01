@@ -4,6 +4,7 @@ using kecas.application.notices.GetPublicNotices;
 using kecas.application.public_.GetPublicAvailability;
 using kecas.application.public_.GetPublicFares;
 using kecas.application.public_.GetPublicRoutes;
+using kecas.application.public_.GetRouteQueue;
 using kecas.application.public_.VerifyVehicle;
 using kecas.domain.network;
 using MediatR;
@@ -159,6 +160,17 @@ public static class PublicEndpoints
         })
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound);
+
+        // Live uncached per-route loading seats and FIFO queue counts.
+        app.MapGet("/api/v1/public/route-queue", async (
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await sender.Send(new GetRouteQueueQuery(), cancellationToken);
+            return result.IsSuccess ? Results.Ok(result.Value) : VehicleEndpoints.ErrorToProblem(result.Error);
+        })
+        .WithTags("Public")
+        .Produces<IReadOnlyList<RouteQueueItem>>(StatusCodes.Status200OK);
 
         return app;
     }

@@ -134,6 +134,42 @@ public sealed class Trip : Entity
     }
 
     /// <summary>
+    /// Auto-opens a loading trip at the rank from a passenger route selection
+    /// when the next free driver in the FIFO queue is dispatched.
+    /// </summary>
+    public static Result<Trip> OpenFromBooking(
+        Guid routeId,
+        Guid vehicleId,
+        Guid driverId,
+        DateTime startsAtUtc,
+        DateTime endsAtUtc,
+        Func<string> codeFactory,
+        int? fareKobo = null)
+    {
+        if (endsAtUtc <= startsAtUtc)
+        {
+            return Result.Failure<Trip>(TripErrors.EndBeforeStart);
+        }
+
+        if (fareKobo is <= 0)
+        {
+            return Result.Failure<Trip>(TripErrors.FareInvalid);
+        }
+
+        return new Trip(
+            Guid.NewGuid(),
+            codeFactory(),
+            routeId,
+            vehicleId,
+            driverId,
+            TripSource.Booking,
+            TripStatus.Scheduled,
+            startsAtUtc,
+            endsAtUtc,
+            fareKobo);
+    }
+
+    /// <summary>
     /// SCHEDULED → IN_PROGRESS (§5.3). The caller (application layer) enforces
     /// the guard: vehicle ACTIVE and on an open shift with the same driver.
     /// </summary>

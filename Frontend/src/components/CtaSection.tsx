@@ -2,11 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { useAuthSession } from "@/components/useAuthSession";
+import { isStaffRole } from "@/lib/auth-validation";
 import type { Route } from "@/lib/schemas";
 import styles from "./cta.module.css";
 
 export function CtaSection({ routes }: { routes: Route[] | null }) {
   const router = useRouter();
+  const { user, dashboardHref } = useAuthSession();
   const [routeCode, setRouteCode] = useState("");
   const [seats, setSeats] = useState(1);
   const [tearing, setTearing] = useState(false);
@@ -30,7 +33,12 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
     if (!canContinue || tearing) return;
 
     const params = new URLSearchParams({ route: chosen, seats: String(seats) });
-    const target = `/signin?${params.toString()}`;
+    const target =
+      user && !isStaffRole(user.roles)
+        ? `/book?${params.toString()}`
+        : user && dashboardHref
+          ? dashboardHref
+          : `/signin?${params.toString()}`;
 
     const reduced =
       typeof window !== "undefined" &&
@@ -51,11 +59,11 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
     <section className={styles.section} id="book" aria-labelledby="seat-request-title">
       <div className={styles.closing}>
         <h2 className={styles.line} id="seat-request-title">
-          Start a seat request
+          Board a ride now
         </h2>
         <p className={styles.after}>
-          Choose a posted route and party size. The rank confirms the seat
-          before the trip departs.
+          Pick your route and seats. KeCaS places you in a loading vehicle at
+          the park or dispatches the next free driver in line.
         </p>
       </div>
 
@@ -66,14 +74,14 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
         <div className={styles.ticketMain}>
           <div className={styles.dialogTitleRow}>
             <h3 className={styles.dialogTitle}>
-              Passenger details continue after sign-in
+              {user ? "Instant vehicle & driver assignment" : "Boarding pass continues after sign-in"}
             </h3>
             <span className={styles.ticketMark} aria-hidden="true">
               K
             </span>
           </div>
           <p className={styles.dialogNote}>
-            KeCaS records the request; payment is made on board.
+            FIFO rank dispatch · Keke (4), Cab (4), Shuttle (8).
           </p>
 
           <label className={styles.fieldLabel} htmlFor="route-select">
@@ -101,7 +109,7 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
             Seats
           </span>
           <div className={styles.seats} role="group" aria-labelledby="seats-label">
-            {[1, 2, 3].map((count) => (
+            {[1, 2, 3, 4].map((count) => (
               <button
                 key={count}
                 type="button"
@@ -146,7 +154,15 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
             type="submit"
             disabled={!canContinue || tearing}
           >
-            <span>{tearing ? "Opening pass…" : "Sign in to book"}</span>
+            <span>
+              {tearing
+                ? "Opening pass…"
+                : user && !isStaffRole(user.roles)
+                  ? "Assign ride"
+                  : user
+                    ? "Open dashboard"
+                    : "Sign in to board"}
+            </span>
             <svg className={styles.stubArrow} viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3 8h10M9 4l4 4-4 4" />
             </svg>

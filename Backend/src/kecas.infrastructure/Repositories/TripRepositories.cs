@@ -92,6 +92,31 @@ internal sealed class TripRepository(ApplicationDbContext context) : ITripReposi
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Trip>> ListActiveTripsAsync(
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default) =>
+        await context.Trips
+            .AsNoTracking()
+            .Where(t => (t.Status == TripStatus.Scheduled || t.Status == TripStatus.InProgress) && t.EndsAt > nowUtc)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, DateTime>> GetLastTripEndByDriverIdsAsync(
+        IReadOnlyCollection<Guid> driverIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (driverIds.Count == 0)
+        {
+            return new Dictionary<Guid, DateTime>();
+        }
+
+        return await context.Trips
+            .AsNoTracking()
+            .Where(t => t.DriverId != null && driverIds.Contains(t.DriverId.Value) && t.Status != TripStatus.Cancelled)
+            .GroupBy(t => t.DriverId!.Value)
+            .Select(g => new { DriverId = g.Key, LastEnd = g.Max(t => t.EndsAt) })
+            .ToDictionaryAsync(x => x.DriverId, x => x.LastEnd, cancellationToken);
+    }
+
     public Task<Trip?> FindOverlappingAsync(
         Guid? driverId,
         Guid? vehicleId,

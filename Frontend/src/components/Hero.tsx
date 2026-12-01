@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { RouteSequence } from "@/components/RouteSequence";
 import { SplitFlapText } from "@/components/SplitFlapText";
 import { useAuthSession } from "@/components/useAuthSession";
+import { getRouteQueueStatus, type RouteQueueItem } from "@/lib/app-api";
 import { naira, type BoardRow } from "@/lib/schemas";
 import {
   HERO_ROUTE_BOARD_LIMIT,
@@ -26,14 +27,27 @@ const FILTERS: ReadonlyArray<{
 ];
 
 const WAYFINDING_BEACONS = [
-  { filter: "KEKE" as const, label: "Keke", detail: "3 seats max" },
-  { filter: "CAB" as const, label: "Cab", detail: "4 seats max" },
-  { filter: "SHUTTLE" as const, label: "Shuttle", detail: "18 seats" },
+  { filter: "KEKE" as const, label: "Keke", detail: "4 seats" },
+  { filter: "CAB" as const, label: "Cab", detail: "4 seats" },
+  { filter: "SHUTTLE" as const, label: "Shuttle", detail: "8 seats (2+3+3)" },
 ];
 
 export function Hero({ rows }: { rows: BoardRow[] | null }) {
   const { user, dashboardHref } = useAuthSession();
   const [filter, setFilter] = useState<RouteBoardFilter>("ALL");
+  const [queueItems, setQueueItems] = useState<RouteQueueItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    getRouteQueueStatus().then((res) => {
+      if (active && res.ok) setQueueItems(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const queueByRoute = new Map(queueItems.map((q) => [q.routeCode, q]));
   const filteredRows = rows === null ? null : filterBoardRows(rows, filter);
   const visibleRows =
     filteredRows === null ? null : previewBoardRows(filteredRows, HERO_ROUTE_BOARD_LIMIT);
@@ -176,6 +190,7 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
                 <RouteBoardRow
                   key={row.route.code}
                   row={row}
+                  queue={queueByRoute.get(row.route.code)}
                   onBook={() => selectRouteForBooking(row.route.code)}
                 />
               ))}
@@ -200,7 +215,23 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
   );
 }
 
-function RouteBoardRow({ row, onBook }: { row: BoardRow; onBook: () => void }) {
+function RouteBoardRow({
+  row,
+  queue,
+  onBook,
+}: {
+  row: BoardRow;
+  queue?: RouteQueueItem;
+  onBook: () => void;
+}) {
+  const queueLabel = queue
+    ? queue.loadingVehicles > 0
+      ? `${queue.loadingVehicles} loading (${queue.openLoadingSeats} seat${queue.openLoadingSeats === 1 ? "" : "s"} left)`
+      : queue.freeVehiclesInQueue > 0
+        ? `${queue.freeVehiclesInQueue} ready in queue`
+        : "No vehicles free"
+    : null;
+
   return (
     <article className={styles.routeRow}>
       <div className={styles.routeRowHead}>
@@ -208,7 +239,10 @@ function RouteBoardRow({ row, onBook }: { row: BoardRow; onBook: () => void }) {
           <span className={styles.routeCode}>{row.route.code}</span>
           <div>
             <h3 className={styles.routeName}>{row.route.name}</h3>
-            <span className={styles.vehicleClass}>{row.route.category}</span>
+            <span className={styles.vehicleClass}>
+              {row.route.category}
+              {queueLabel ? ` · ${queueLabel}` : ""}
+            </span>
           </div>
         </div>
         <div className={styles.fareBlock}>
@@ -228,7 +262,7 @@ function RouteBoardRow({ row, onBook }: { row: BoardRow; onBook: () => void }) {
           {row.route.stops.length} listed stop{row.route.stops.length === 1 ? "" : "s"}
         </span>
         <button type="button" className={styles.rowBook} onClick={onBook}>
-          <span>Hold a seat</span>
+          <span>Board ride</span>
           <svg className={styles.arrowIcon} viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3 8h10M9 4l4 4-4 4" />
           </svg>

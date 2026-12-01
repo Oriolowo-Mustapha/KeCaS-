@@ -45,6 +45,16 @@ public interface ITripRepository
         DateTime nowUtc,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Live (SCHEDULED or IN_PROGRESS) trips that have not yet exceeded their time window.</summary>
+    Task<IReadOnlyList<Trip>> ListActiveTripsAsync(
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Most recent trip end timestamp per driver for fair FIFO queue rotation.</summary>
+    Task<IReadOnlyDictionary<Guid, DateTime>> GetLastTripEndByDriverIdsAsync(
+        IReadOnlyCollection<Guid> driverIds,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Any LIVE (non-cancelled) trip for the same driver or vehicle whose time
     /// range overlaps [startsAt, endsAt), optionally excluding one trip (self

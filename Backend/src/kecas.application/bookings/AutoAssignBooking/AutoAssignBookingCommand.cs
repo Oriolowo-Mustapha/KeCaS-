@@ -31,4 +31,5 @@ public sealed record AutoAssignBookingResult(
     DateTime StartsAtUtc,
     DateTime EndsAtUtc,
     int? FarePerSeatKobo,
-    int? TotalFareKobo);
+    int? TotalFareKobo,
+    string AssignmentMode);

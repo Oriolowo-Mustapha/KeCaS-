@@ -194,7 +194,7 @@ export default function BookingsPaymentsPage() {
         <div>
           <h1 className={styles.pageTitle}>Bookings &amp; payments</h1>
           <p className={styles.pageSub}>
-            Confirm or reject seat requests and record cash, transfer or POS fares.
+            Assigned rides, boarding pass verification, and cash, transfer or POS fares.
           </p>
         </div>
         <div className={styles.btnRow}>

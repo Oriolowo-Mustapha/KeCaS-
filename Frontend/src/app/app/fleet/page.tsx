@@ -67,7 +67,7 @@ export default function FleetFaresPage() {
   const [vehCategory, setVehCategory] = useState<VehicleClass>("KEKE");
   const [vehCode, setVehCode] = useState("");
   const [vehPlate, setVehPlate] = useState("");
-  const [vehCapacity, setVehCapacity] = useState("3");
+  const [vehCapacity, setVehCapacity] = useState("4");
   const [vehOperatorId, setVehOperatorId] = useState("");
 
   // Add driver form
@@ -439,7 +439,7 @@ export default function FleetFaresPage() {
                       onChange={(e) => {
                         const cat = e.target.value as VehicleClass;
                         setVehCategory(cat);
-                        setVehCapacity(cat === "KEKE" ? "3" : cat === "CAB" ? "4" : "14");
+                        setVehCapacity(cat === "SHUTTLE" ? "8" : "4");
                       }}
                     >
                       <option value="KEKE">KEKE</option>

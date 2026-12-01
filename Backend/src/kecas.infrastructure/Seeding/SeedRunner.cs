@@ -399,18 +399,22 @@ public static class SeedRunner
         (string Code, VehicleCategory Category, int Capacity, string OperatorName)[] definitions =
         [
             .. Enumerable.Range(1, 12)
-                .Select(i => ($"KK-{i:000}", VehicleCategory.Keke, 3, "Operator A")),
+                .Select(i => ($"KK-{i:000}", VehicleCategory.Keke, 4, "Operator A")),
             .. Enumerable.Range(1, 5)
                 .Select(i => ($"CB-{i:000}", VehicleCategory.Cab, 4, "Operator B")),
             .. Enumerable.Range(1, 2)
-                .Select(i => ($"SH-{i:000}", VehicleCategory.Shuttle, 18, "Operator C")),
+                .Select(i => ($"SH-{i:000}", VehicleCategory.Shuttle, 8, "Operator C")),
         ];
 
         foreach (var (code, category, capacity, operatorName) in definitions)
         {
-            var exists = await context.Vehicles.AnyAsync(v => v.Code == new VehicleCode(code));
-            if (exists)
+            var existing = await context.Vehicles.FirstOrDefaultAsync(v => v.Code == new VehicleCode(code));
+            if (existing is not null)
             {
+                if (existing.Capacity != capacity)
+                {
+                    existing.UpdateCapacity(capacity);
+                }
                 continue;
             }
 

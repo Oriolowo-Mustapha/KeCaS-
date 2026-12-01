@@ -16,23 +16,21 @@ import {
   autoAssignBooking,
   cancelBooking,
   createBachsCheckout,
-  createBooking,
   formatDateTime,
   formatNaira,
   getAvailability,
   getMe,
-  listBookableTrips,
+  getRouteQueueStatus,
   listMyBookings,
   listMyPayments,
   simulateBachsComplete,
   submitFeedback,
-  type ApiResult,
   type AutoAssignBookingResponse,
   type AvailabilityResponse,
   type BachsCheckoutResponse,
-  type BookableTrip,
   type BookingItem,
   type MyPaymentItem,
+  type RouteQueueItem,
   type UserSession,
 } from "@/lib/app-api";
 import type { Route } from "@/lib/schemas";
@@ -83,18 +81,13 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       ? initialRoute
       : (routes[0]?.code ?? ""),
   );
-  const [tripId, setTripId] = useState("");
-  const [tripList, setTripList] = useState<{
-    routeCode: string;
-    result: ApiResult<BookableTrip[]>;
-  } | null>(null);
+  const [queueItems, setQueueItems] = useState<RouteQueueItem[]>([]);
   const [partySize, setPartySize] = useState(
-    initialSeats && ["1", "2", "3"].includes(initialSeats) ? Number(initialSeats) : 1,
+    initialSeats && ["1", "2", "3", "4"].includes(initialSeats) ? Number(initialSeats) : 1,
   );
   const [bookingMsg, setBookingMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [bookingBusy, setBookingBusy] = useState(false);
   const [assignedRide, setAssignedRide] = useState<AutoAssignBookingResponse | null>(null);
-  const [manualMode, setManualMode] = useState(false);
 
   // Feedback form state
   const [fbKind, setFbKind] = useState<"COMPLAINT" | "SUGGESTION" | "PRAISE">("SUGGESTION");
@@ -133,31 +126,13 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       if (res.ok) setAvailability(res.data);
       setAvailabilityLoaded(true);
     });
+    getRouteQueueStatus().then((res) => {
+      if (res.ok) setQueueItems(res.data);
+    });
   }, [loadBookings, router]);
 
   const selectedRoute = routes.find((r) => r.code === routeCode);
-  const signedIn = user !== null;
-  const tripResult = tripList?.routeCode === routeCode ? tripList.result : null;
-  const trips = tripResult?.ok ? tripResult.data : [];
-  const tripMessage = !selectedRoute
-    ? "Choose a route to see scheduled departures."
-    : !tripResult
-      ? "Loading scheduled departures…"
-      : !tripResult.ok
-        ? tripResult.message
-        : trips.length === 0
-          ? "No upcoming departures are scheduled for this route."
-          : null;
-
-  useEffect(() => {
-    if (!signedIn || !routeCode) return;
-
-    const request = new AbortController();
-    listBookableTrips(routeCode, request.signal).then((result) => {
-      if (!request.signal.aborted) setTripList({ routeCode, result });
-    });
-    return () => request.abort();
-  }, [signedIn, routeCode]);
+  const selectedQueue = queueItems.find((q) => q.routeCode === routeCode);
 
   async function onAutoAssignRide(e: FormEvent) {
     e.preventDefault();
@@ -181,33 +156,9 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       text: `Ride assigned! Vehicle ${res.data.vehicleCode} (${res.data.vehiclePlate}) · Ride code ${res.data.rideCode}.`,
     });
     loadBookings();
-  }
-
-  async function onCreateBooking(e: FormEvent) {
-    e.preventDefault();
-    setBookingMsg(null);
-    if (!trips.some((trip) => trip.id === tripId)) {
-      setBookingMsg({ kind: "err", text: "Choose a scheduled departure." });
-      return;
-    }
-    setBookingBusy(true);
-    const res = await createBooking({
-      tripId,
-      partySize,
+    getRouteQueueStatus().then((q) => {
+      if (q.ok) setQueueItems(q.data);
     });
-    setBookingBusy(false);
-
-    if (!res.ok) {
-      setBookingMsg({ kind: "err", text: res.message });
-      return;
-    }
-
-    setBookingMsg({
-      kind: "ok",
-      text: `Seat request ${res.data.bookingCode} opened. The rank will confirm when the vehicle fills.`,
-    });
-    setTripId("");
-    loadBookings();
   }
 
   async function onCancel(id: string) {
@@ -285,9 +236,9 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
     <AppShell scopeLabel="Passenger" nav={nav} user={user}>
       <div className={styles.pageHead}>
         <div>
-          <h1 className={styles.pageTitle} id="passenger-desk-title">Seat requests &amp; feedback</h1>
+          <h1 className={styles.pageTitle} id="passenger-desk-title">Board a ride &amp; feedback</h1>
           <p className={styles.pageSub}>
-            Request seats on a scheduled run, check your ride code, or send a note to the union office.
+            Pick your campus route to join a loading vehicle or get the next free driver in line.
           </p>
         </div>
         {!user && authLoaded ? (
@@ -316,7 +267,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
           className={`${styles.tabBtn} ${tab === "book" ? styles.tabBtnActive : ""}`}
           onClick={() => setTab("book")}
         >
-          Request a seat
+          Board a ride
         </button>
         <button
           type="button"
@@ -325,7 +276,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
           className={`${styles.tabBtn} ${tab === "mine" ? styles.tabBtnActive : ""}`}
           onClick={() => setTab("mine")}
         >
-          My requests ({bookings.length})
+          My rides ({bookings.length})
         </button>
         <button
           type="button"
@@ -341,10 +292,10 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       {tab === "book" ? (
         <div className={styles.splitGrid}>
           <div className={styles.card}>
-            <div className={styles.cardTitle}>Open a seat request</div>
+            <div className={styles.cardTitle}>Pick a route to board</div>
             {!user && authLoaded ? (
               <div className={styles.signInPrompt}>
-                <p>Sign in or create a passenger account to place a seat request.</p>
+                <p>Sign in or create a passenger account to board a ride.</p>
                 <div className={styles.btnRow}>
                   <Link
                     href={`/signin?route=${encodeURIComponent(routeCode)}&seats=${partySize}`}
@@ -361,7 +312,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                 </div>
               </div>
             ) : (
-              <form onSubmit={manualMode ? onCreateBooking : onAutoAssignRide}>
+              <form onSubmit={onAutoAssignRide}>
                 {bookingMsg ? (
                   <div
                     className={`${styles.alert} ${bookingMsg.kind === "ok" ? styles.alertOk : styles.alertError}`}
@@ -379,8 +330,10 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                         <span className={`${styles.badge} ${styles.badgeOk}`}>{assignedRide.rideCode}</span>
                       </div>
                       <p className={styles.pageSub}>
-                        {assignedRide.routeCode} · {assignedRide.routeName} · Departs{" "}
-                        {formatDateTime(assignedRide.startsAtUtc)} · {assignedRide.seatsRemaining} seat(s) left
+                        {assignedRide.assignmentMode === "FILLING_LOADING_VEHICLE"
+                          ? "Filling loading vehicle on route"
+                          : "Assigned next free driver in FIFO queue"}{" "}
+                        · {assignedRide.routeCode} · {assignedRide.seatsRemaining} seat(s) left
                         {assignedRide.totalFareKobo !== null
                           ? ` · Total: ${formatNaira(assignedRide.totalFareKobo)}`
                           : ""}
@@ -440,7 +393,6 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                       value={routeCode}
                       onChange={(e) => {
                         setRouteCode(e.target.value);
-                        setTripId("");
                         setAssignedRide(null);
                         setBookingMsg(null);
                       }}
@@ -471,48 +423,18 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                       <option value={1}>1 seat</option>
                       <option value={2}>2 seats</option>
                       <option value={3}>3 seats</option>
+                      <option value={4}>4 seats</option>
                     </select>
                   </div>
-
-                  {manualMode ? (
-                    <div className={`${styles.field} ${styles.fieldFull}`}>
-                      <label className={styles.label} htmlFor="bk-trip">
-                        Scheduled departure
-                      </label>
-                      <select
-                        id="bk-trip"
-                        name="tripId"
-                        className={styles.select}
-                        value={tripId}
-                        onChange={(e) => setTripId(e.target.value)}
-                        aria-describedby={tripMessage ? "bk-trip-status" : undefined}
-                        disabled={bookingBusy || trips.length === 0}
-                        required
-                      >
-                        <option value="" disabled>Select a departure</option>
-                        {trips.map((trip) => (
-                          <option key={trip.id} value={trip.id}>
-                            {formatDateTime(trip.startsAt)} · {trip.vehicleCode ?? trip.tripCode}
-                            {trip.availableSeats ? ` (${trip.availableSeats} open)` : ""}
-                            {trip.fareKobo ? ` · ${formatNaira(trip.fareKobo)}` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : null}
                 </div>
 
-                {tripMessage ? (
-                  <p id="bk-trip-status" className={styles.fieldHint} role="status">
-                    {tripMessage}
-                  </p>
-                ) : trips.length > 0 ? (
+                {selectedQueue ? (
                   <p className={styles.fieldHint} role="status">
-                    {trips.length} scheduled ride(s) available — next departure{" "}
-                    {formatDateTime(trips[0].startsAt)} ({trips[0].vehicleCode ?? trips[0].tripCode}
-                    {trips[0].vehiclePlate ? ` · ${trips[0].vehiclePlate}` : ""} ·{" "}
-                    {trips[0].availableSeats} open seat(s)
-                    {trips[0].fareKobo ? ` · ${formatNaira(trips[0].fareKobo)}/seat` : ""}).
+                    {selectedQueue.loadingVehicles > 0
+                      ? `${selectedQueue.loadingVehicles} loading vehicle(s) on this route (${selectedQueue.openLoadingSeats} open seat(s)) · ${selectedQueue.freeVehiclesInQueue} free vehicle(s) in queue.`
+                      : selectedQueue.freeVehiclesInQueue > 0
+                        ? `${selectedQueue.freeVehiclesInQueue} free vehicle(s) ready in FIFO queue for ${selectedRoute?.category ?? "this route"}.`
+                        : "All matching vehicles are currently on a ride window."}
                   </p>
                 ) : null}
 
@@ -527,20 +449,9 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                   <button
                     type="submit"
                     className={styles.btnPrimary}
-                    disabled={bookingBusy || trips.length === 0}
+                    disabled={bookingBusy || !routeCode}
                   >
-                    {bookingBusy
-                      ? "Assigning ride…"
-                      : manualMode
-                        ? "Request seat"
-                        : "Assign available ride"}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.btnSecondary}
-                    onClick={() => setManualMode((m) => !m)}
-                  >
-                    {manualMode ? "Auto-assign ride" : "Pick specific departure"}
+                    {bookingBusy ? "Assigning ride…" : "Assign ride & board"}
                   </button>
                 </div>
               </form>
@@ -582,7 +493,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       {tab === "mine" ? (
         <div className={styles.card}>
           <div className={styles.cardTitle}>
-            <span>My seat requests</span>
+            <span>My rides</span>
             <div className={styles.btnRow}>
               {user ? <LiveBadge connected={connected} /> : null}
               <button type="button" className={styles.btnSecondary} onClick={loadBookings}>

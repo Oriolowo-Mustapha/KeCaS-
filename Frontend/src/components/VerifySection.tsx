@@ -7,9 +7,9 @@ import { verifyVehicle, type VerifyOutcome } from "@/lib/client-api";
 import styles from "./verify.module.css";
 
 const CATEGORIES = [
-  { id: "KEKE", label: "Keke", fact: "Vehicle capacity: up to 3 seats." },
-  { id: "CAB", label: "Cab", fact: "Vehicle capacity: up to 4 seats." },
-  { id: "SHUTTLE", label: "Shuttle", fact: "Vehicle capacity: up to 18 seats." },
+  { id: "KEKE", label: "Keke", fact: "Vehicle capacity: 4 seats." },
+  { id: "CAB", label: "Cab", fact: "Vehicle capacity: 4 seats." },
+  { id: "SHUTTLE", label: "Shuttle", fact: "Vehicle capacity: 8 seats (2 front + 3 + 3)." },
 ] as const;
 
 const TEST_PLATES = ["KK001FN", "CB001FN", "SH001FN"] as const;
