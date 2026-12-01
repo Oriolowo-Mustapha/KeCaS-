@@ -78,6 +78,12 @@ export default function FleetFaresPage() {
   // Propose / publish fare
   const [fareScope, setFareScope] = useState<"ROUTE" | "ZONE_PAIR">("ROUTE");
   const [fareRouteId, setFareRouteId] = useState("");
+  const [categoryPrices, setCategoryPrices] = useState<Record<VehicleClass, string>>({
+    KEKE: "150",
+    CAB: "500",
+    SHUTTLE: "200",
+  });
+  const [savingCategory, setSavingCategory] = useState<VehicleClass | null>(null);
   const [fareCategory, setFareCategory] = useState<VehicleClass>("KEKE");
   const [fareFromZoneId, setFareFromZoneId] = useState("");
   const [fareToZoneId, setFareToZoneId] = useState("");
@@ -288,6 +294,33 @@ export default function FleetFaresPage() {
       return;
     }
     setMsg({ kind: "ok", text: `Fare ${action}ed.` });
+    refresh();
+  }
+
+  async function onSaveVehicleTypePrice(cat: VehicleClass) {
+    setMsg(null);
+    const nairaVal = Number(categoryPrices[cat]);
+    if (!Number.isFinite(nairaVal) || nairaVal <= 0) {
+      setMsg({ kind: "err", text: `Enter a valid ${cat} fare in Naira.` });
+      return;
+    }
+    setSavingCategory(cat);
+    const res = await proposeFare({
+      scope: "CATEGORY",
+      routeId: null,
+      category: cat,
+      fromZoneId: null,
+      toZoneId: null,
+      amountKobo: Math.round(nairaVal * 100),
+      effectiveFrom: effectiveFrom || new Date().toISOString().slice(0, 10),
+      publishImmediately: true,
+    });
+    setSavingCategory(null);
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: `${cat} flat fare published at ${formatNaira(Math.round(nairaVal * 100))}.` });
     refresh();
   }
 
@@ -670,6 +703,49 @@ export default function FleetFaresPage() {
         </>
       ) : tab === "fares" ? (
         <>
+          {canApproveFares ? (
+            <div className={styles.card}>
+              <div className={styles.cardTitle}>Vehicle Type Prices (KEKE / CAB / SHUTTLE)</div>
+              <p className={styles.pageSub} style={{ marginBottom: "0.75rem" }}>
+                Set the flat per-seat price shown to passengers on the homepage and boarding desk. Saving immediately publishes the new price.
+              </p>
+              <div className={styles.formGrid}>
+                {(["KEKE", "CAB", "SHUTTLE"] as const).map((cat) => {
+                  const published = fares.find(
+                    (f) => f.status === "PUBLISHED" && f.scope === "category" && f.category === cat,
+                  );
+                  return (
+                    <div className={styles.field} key={cat}>
+                      <label className={styles.label}>
+                        {cat} ({cat === "SHUTTLE" ? "8 seats" : "4 seats"}) ·{" "}
+                        {published ? `Current: ${formatNaira(published.amountKobo)}` : "Not set"}
+                      </label>
+                      <div className={styles.btnRow}>
+                        <input
+                          type="number"
+                          min={10}
+                          className={styles.input}
+                          value={categoryPrices[cat]}
+                          onChange={(e) =>
+                            setCategoryPrices((prev) => ({ ...prev, [cat]: e.target.value }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className={styles.btnPrimary}
+                          disabled={savingCategory === cat}
+                          onClick={() => onSaveVehicleTypePrice(cat)}
+                        >
+                          {savingCategory === cat ? "Saving…" : "Update price"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           {canProposeFares && canManageNetwork && (routes.length > 0 || zones.length > 1) ? (
             <div className={styles.card}>
               <div className={styles.cardTitle}>Set &amp; publish fare</div>

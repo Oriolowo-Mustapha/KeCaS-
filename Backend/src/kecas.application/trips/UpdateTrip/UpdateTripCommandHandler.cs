@@ -44,20 +44,24 @@ internal sealed class UpdateTripCommandHandler(
             fareKobo = trip.FareKobo,
         });
 
-        // §7.3 step 1: route ACTIVE when changed.
+        // §7.3 step 1: route ACTIVE when set.
         var targetRouteId = command.RouteId is { } r && r != Guid.Empty ? r : trip.RouteId;
-        var route = await routeRepository.GetByIdAsync(targetRouteId, cancellationToken);
-        if (route is null)
+        kecas.domain.network.Route? route = null;
+        if (targetRouteId is { } rid)
         {
-            return Result.Failure(NetworkErrors.RouteNotFound);
+            route = await routeRepository.GetByIdAsync(rid, cancellationToken);
+            if (route is null)
+            {
+                return Result.Failure(NetworkErrors.RouteNotFound);
+            }
+
+            if (!route.IsActive)
+            {
+                return Result.Failure(TripErrors.RouteInactive);
+            }
         }
 
-        if (!route.IsActive)
-        {
-            return Result.Failure(TripErrors.RouteInactive);
-        }
-
-        // §7.3 step 2: vehicle ACTIVE + category matches the (possibly new) route.
+        // §7.3 step 2: vehicle ACTIVE + category matches the route when set.
         var targetVehicleId = command.VehicleId ?? trip.VehicleId;
         if (targetVehicleId is { } vehicleId && vehicleId != Guid.Empty)
         {
@@ -68,7 +72,7 @@ internal sealed class UpdateTripCommandHandler(
             }
 
             if (vehicle.Status != VehicleStatus.Active
-                || vehicle.Category.ToStorageValue() != route.Category.ToString().ToUpperInvariant())
+                || (route is not null && vehicle.Category.ToStorageValue() != route.Category.ToString().ToUpperInvariant()))
             {
                 return Result.Failure(TripErrors.VehicleNotAssignable);
             }

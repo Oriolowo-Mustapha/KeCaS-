@@ -3,16 +3,18 @@ namespace kecas.application.bookings.AutoAssignBooking;
 using kecas.domain.common;
 
 /// <summary>
-/// Automatically assigns an available scheduled vehicle on the requested route
-/// for a passenger who is about to board, confirming the seat immediately.
+/// Automatically assigns a passenger to either a chosen live loading vehicle,
+/// the most-filled loading vehicle of that class, or the next free driver in FIFO order.
 /// </summary>
 public sealed record AutoAssignBookingCommand(
     Guid ActorId,
-    string RouteCode,
+    string? RouteCode,
     int PartySize,
     VehicleCategory? VehicleCategory = null,
     Guid? PickupStopId = null,
-    Guid? DropoffStopId = null) : ICommand<AutoAssignBookingResult>;
+    Guid? DropoffStopId = null,
+    Guid? PreferredTripId = null,
+    DateTime? ScheduledForUtc = null) : ICommand<AutoAssignBookingResult>;
 
 public sealed record AutoAssignBookingResult(
     Guid BookingId,
@@ -32,4 +34,5 @@ public sealed record AutoAssignBookingResult(
     DateTime EndsAtUtc,
     int? FarePerSeatKobo,
     int? TotalFareKobo,
-    string AssignmentMode);
+    string AssignmentMode,
+    DateTime? BoardingDeadlineUtc = null);

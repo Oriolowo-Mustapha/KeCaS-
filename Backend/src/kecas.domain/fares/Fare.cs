@@ -94,17 +94,22 @@ public sealed class Fare : Entity
         DateOnly effectiveFrom,
         Guid proposedBy)
     {
-        // Scope must be a route XOR a complete from/to zone pair (§4.2).
+        // Scope must be a route XOR a complete from/to zone pair XOR a
+        // standalone vehicle-category flat fare.
         var hasRoute = routeId is { } r && r != Guid.Empty;
         var hasZonePair = (fromZoneId is { } fz && fz != Guid.Empty)
             && (toZoneId is { } tz && tz != Guid.Empty);
-        if (hasRoute == hasZonePair)
+        var hasAnyZone = (fromZoneId is { } fz2 && fz2 != Guid.Empty)
+            || (toZoneId is { } tz2 && tz2 != Guid.Empty);
+        var hasCategoryOnly = !hasRoute && !hasAnyZone && category is not null;
+
+        if ((hasRoute ? 1 : 0) + (hasZonePair ? 1 : 0) + (hasCategoryOnly ? 1 : 0) != 1)
         {
             return Result.Failure<Fare>(FareErrors.ScopeInvalid);
         }
 
         // A route fare inherits its category from the route; a zone-pair fare
-        // must name the category it prices (§6.2).
+        // or category-flat fare must name the category it prices (§6.2).
         if (hasRoute && category is not null)
         {
             return Result.Failure<Fare>(FareErrors.ScopeInvalid);

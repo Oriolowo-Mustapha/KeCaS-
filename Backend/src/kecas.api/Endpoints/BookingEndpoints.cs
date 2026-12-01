@@ -42,7 +42,7 @@ public static class BookingEndpoints
         .RequireRole("PASSENGER")
         .Produces<IReadOnlyList<BookableTripItem>>();
 
-        // Auto-assign the next available scheduled ride on a route for a boarding passenger.
+        // Auto-assign a loading vehicle or next free FIFO driver for a boarding passenger.
         group.MapPost("/assign", async (
             AutoAssignBookingRequest request,
             ISender sender,
@@ -58,7 +58,9 @@ public static class BookingEndpoints
                     request.PartySize,
                     request.VehicleCategory,
                     request.PickupStopId,
-                    request.DropoffStopId),
+                    request.DropoffStopId,
+                    request.PreferredTripId,
+                    request.ScheduledForUtc),
                 cancellationToken);
 
             if (result.IsSuccess)
@@ -350,8 +352,10 @@ public sealed record NoShowBookingRequest(string? Reason);
 public sealed record VerifyRideCodeRequest(string Code, Guid? TripId = null, bool MarkBoarded = false);
 
 public sealed record AutoAssignBookingRequest(
-    string RouteCode,
+    string? RouteCode,
     int PartySize,
     VehicleCategory? VehicleCategory = null,
     Guid? PickupStopId = null,
-    Guid? DropoffStopId = null);
+    Guid? DropoffStopId = null,
+    Guid? PreferredTripId = null,
+    DateTime? ScheduledForUtc = null);

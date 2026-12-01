@@ -26,7 +26,7 @@ internal sealed class ListTripsQueryHandler(
         var total = await tripRepository.CountAsync(
             query.Status, query.RouteId, query.VehicleId, query.DriverId, query.From, query.To, cancellationToken);
 
-        var routeIds = trips.Select(t => t.RouteId).Distinct().ToList();
+        var routeIds = trips.Where(t => t.RouteId.HasValue).Select(t => t.RouteId!.Value).Distinct().ToList();
         var routeById = routeIds.Count == 0
             ? new Dictionary<Guid, kecas.domain.network.Route>()
             : (await routeRepository.ListAsync(cancellationToken: cancellationToken))

@@ -280,7 +280,7 @@ public static class TripEndpoints
 }
 
 public sealed record CreateTripRequest(
-    Guid RouteId,
+    Guid? RouteId,
     Guid VehicleId,
     Guid DriverId,
     DateTime StartsAtUtc,

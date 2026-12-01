@@ -5,6 +5,7 @@ using kecas.application.public_.GetPublicAvailability;
 using kecas.application.public_.GetPublicFares;
 using kecas.application.public_.GetPublicRoutes;
 using kecas.application.public_.GetRouteQueue;
+using kecas.application.public_.GetVehicleBoard;
 using kecas.application.public_.VerifyVehicle;
 using kecas.domain.network;
 using MediatR;
@@ -171,6 +172,17 @@ public static class PublicEndpoints
         })
         .WithTags("Public")
         .Produces<IReadOnlyList<RouteQueueItem>>(StatusCodes.Status200OK);
+
+        // Live uncached vehicle-type fares, loading vehicles, and FIFO queue counts.
+        app.MapGet("/api/v1/public/vehicle-board", async (
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await sender.Send(new GetVehicleBoardQuery(), cancellationToken);
+            return result.IsSuccess ? Results.Ok(result.Value) : VehicleEndpoints.ErrorToProblem(result.Error);
+        })
+        .WithTags("Public")
+        .Produces<IReadOnlyList<VehicleBoardClassItem>>(StatusCodes.Status200OK);
 
         return app;
     }

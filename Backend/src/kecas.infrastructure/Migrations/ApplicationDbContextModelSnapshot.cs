@@ -84,6 +84,10 @@ namespace kecas.infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTime?>("BoardingDeadlineUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("boarding_deadline_utc");
+
                     b.Property<string>("BookingCode")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -236,6 +240,11 @@ namespace kecas.infrastructure.Migrations
                     b.HasIndex("ApprovedBy")
                         .HasDatabaseName("ix_fares_approved_by");
 
+                    b.HasIndex("Category")
+                        .IsUnique()
+                        .HasDatabaseName("ix_fares_category_published")
+                        .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL");
+
                     b.HasIndex("ProposedBy")
                         .HasDatabaseName("ix_fares_proposed_by");
 
@@ -266,7 +275,7 @@ namespace kecas.infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_fares_effective", "effective_to IS NULL OR effective_to >= effective_from");
 
-                            t.HasCheckConstraint("ck_fares_scope", "(route_id IS NOT NULL AND category IS NULL AND from_zone_id IS NULL AND to_zone_id IS NULL) OR (route_id IS NULL AND from_zone_id IS NOT NULL AND to_zone_id IS NOT NULL AND category IS NOT NULL)");
+                            t.HasCheckConstraint("ck_fares_scope", "(route_id IS NOT NULL AND category IS NULL AND from_zone_id IS NULL AND to_zone_id IS NULL) OR (route_id IS NULL AND from_zone_id IS NOT NULL AND to_zone_id IS NOT NULL AND category IS NOT NULL) OR (route_id IS NULL AND from_zone_id IS NULL AND to_zone_id IS NULL AND category IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_fares_status", "status IN ('DRAFT', 'PENDING_APPROVAL', 'PUBLISHED', 'REJECTED', 'SUPERSEDED')");
 
@@ -869,7 +878,7 @@ namespace kecas.infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("fare_kobo");
 
-                    b.Property<Guid>("RouteId")
+                    b.Property<Guid?>("RouteId")
                         .HasColumnType("uuid")
                         .HasColumnName("route_id");
 
@@ -1333,8 +1342,6 @@ namespace kecas.infrastructure.Migrations
                     b.HasOne("kecas.domain.network.Route", null)
                         .WithMany()
                         .HasForeignKey("RouteId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
                         .HasConstraintName("fk_trips_routes_route_id");
 
                     b.HasOne("kecas.domain.fleet.Vehicle", null)

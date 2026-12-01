@@ -47,7 +47,11 @@ internal sealed class GetPublicFaresQueryHandler(
             })
             .Where(x => MatchesFilter(x.Category, x.FromZoneCode, x.ToZoneCode, categoryFilter, fromFilter, toFilter))
             .Select(x => new PublicFareItem(
-                x.Fare.RouteId is not null ? "route" : "zones",
+                x.Fare.RouteId is not null
+                    ? "route"
+                    : x.Fare.FromZoneId is not null
+                        ? "zones"
+                        : "category",
                 x.RouteCode,
                 x.Category,
                 x.FromZoneCode,

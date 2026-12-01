@@ -28,6 +28,7 @@ export interface BookingItem {
   routeCode: string | null;
   vehicleCode: string | null;
   vehiclePlate: string | null;
+  vehicleCategory?: string | null;
   farePerSeatKobo: number | null;
   pickupStopId: string | null;
   dropoffStopId: string | null;
@@ -36,6 +37,8 @@ export interface BookingItem {
   rideCode: string | null;
   decisionReason: string | null;
   createdAtUtc: string;
+  tripStartsAtUtc?: string | null;
+  boardingDeadlineUtc?: string | null;
 }
 
 export interface BookableTrip {
@@ -70,7 +73,30 @@ export interface AutoAssignBookingResponse {
   endsAtUtc: string;
   farePerSeatKobo: number | null;
   totalFareKobo: number | null;
-  assignmentMode: "FILLING_LOADING_VEHICLE" | "FIFO_NEXT_DRIVER";
+  assignmentMode: "SELECTED_LOADING_VEHICLE" | "FILLING_LOADING_VEHICLE" | "FIFO_NEXT_DRIVER";
+  boardingDeadlineUtc?: string | null;
+}
+
+export interface LoadingVehicleItem {
+  tripId: string;
+  tripCode: string;
+  vehicleCode: string;
+  vehiclePlate: string;
+  seatsTaken: number;
+  capacity: number;
+  seatsRemaining: number;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  fareKobo: number | null;
+}
+
+export interface VehicleBoardClassItem {
+  category: "KEKE" | "CAB" | "SHUTTLE";
+  label: string;
+  capacity: number;
+  fareKobo: number | null;
+  freeVehiclesInQueue: number;
+  loadingVehicles: LoadingVehicleItem[];
 }
 
 export interface RouteQueueItem {
@@ -391,6 +417,9 @@ export const getAvailability = () =>
 export const getRouteQueueStatus = () =>
   apiFetch<RouteQueueItem[]>("/api/v1/public/route-queue");
 
+export const getVehicleBoard = () =>
+  apiFetch<VehicleBoardClassItem[]>("/api/v1/public/vehicle-board");
+
 // ── Bookings ──
 export const listBookableTrips = (routeCode: string, signal?: AbortSignal) =>
   apiFetch<BookableTrip[]>(
@@ -410,11 +439,13 @@ export const createBooking = (body: {
   });
 
 export const autoAssignBooking = (body: {
-  routeCode: string;
+  routeCode?: string | null;
   partySize: number;
   vehicleCategory?: "KEKE" | "CAB" | "SHUTTLE" | null;
   pickupStopId?: string | null;
   dropoffStopId?: string | null;
+  preferredTripId?: string | null;
+  scheduledForUtc?: string | null;
 }) =>
   apiFetch<AutoAssignBookingResponse>("/api/v1/bookings/assign", {
     method: "POST",
@@ -501,7 +532,7 @@ export const getTripManifest = (tripId: string) =>
   apiFetch<TripManifestResponse>(`/api/v1/trips/${tripId}/manifest`);
 
 export const createTrip = (body: {
-  routeId: string;
+  routeId?: string | null;
   vehicleId: string;
   driverId: string;
   startsAtUtc: string;

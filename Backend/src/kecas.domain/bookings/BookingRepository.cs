@@ -52,7 +52,15 @@ public static class BookingErrors
 
     public static readonly Error NoAvailableRide = new(
         "Booking.NoAvailableRide",
-        "No scheduled vehicle with enough open seats is currently available on this route.");
+        "No vehicle with enough open seats is currently available in this category.");
+
+    public static readonly Error VehicleFull = new(
+        "Booking.VehicleFull",
+        "That loading vehicle is now full or no longer loading. Pick another vehicle or join the next driver in queue.");
+
+    public static readonly Error ScheduleWindowInvalid = new(
+        "Booking.ScheduleWindowInvalid",
+        "Scheduled departure time must be between now and 24 hours from now.");
 }
 
 /// <summary>Repository for the Booking aggregate (FR-16/17).</summary>

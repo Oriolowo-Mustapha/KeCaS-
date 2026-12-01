@@ -32,7 +32,7 @@ internal sealed class GetTripManifestQueryHandler(
             }
         }
 
-        var route = await routeRepository.GetByIdAsync(trip.RouteId, cancellationToken);
+        var route = trip.RouteId is { } rid ? await routeRepository.GetByIdAsync(rid, cancellationToken) : null;
         var bookings = await bookingRepository.ListAsync(
             page: 1,
             pageSize: 100,

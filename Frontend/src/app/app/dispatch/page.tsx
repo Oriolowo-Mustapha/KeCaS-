@@ -210,7 +210,7 @@ export default function DispatchPage() {
     setMsg(null);
     const parsedFare = fareNaira.trim() ? Math.round(Number(fareNaira) * 100) : null;
     const res = await createTrip({
-      routeId,
+      routeId: routeId || null,
       vehicleId,
       driverId,
       startsAtUtc: new Date(startsAt).toISOString(),
@@ -345,13 +345,13 @@ export default function DispatchPage() {
               <form onSubmit={onCreateTrip}>
                 <div className={styles.formGrid}>
                   <div className={styles.field}>
-                    <label className={styles.label}>Route</label>
+                    <label className={styles.label}>Route (optional)</label>
                     <select
                       className={styles.select}
                       value={routeId}
                       onChange={(e) => setRouteId(e.target.value)}
-                      required
                     >
+                      <option value="">Park dispatch (no route)</option>
                       {routes.map((r) => (
                         <option key={r.id} value={r.id}>
                           {r.code} · {r.name}

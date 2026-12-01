@@ -2,7 +2,9 @@ namespace kecas.application.trips.CreateTrip;
 
 using System.Text.Json;
 using kecas.application.abstractions.data;
+using kecas.domain.fares;
 using kecas.domain.fleet;
+using kecas.domain.network;
 using kecas.domain.trips;
 
 internal sealed class CreateTripCommandHandler(
@@ -10,25 +12,30 @@ internal sealed class CreateTripCommandHandler(
     IRouteRepository routeRepository,
     IVehicleRepository vehicleRepository,
     IDriverRepository driverRepository,
+    IFareRepository fareRepository,
     IAuditWriter auditWriter,
     IUnitOfWork unitOfWork)
     : ICommandHandler<CreateTripCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateTripCommand command, CancellationToken cancellationToken)
     {
-        // §7.3 step 1: route exists and is ACTIVE.
-        var route = await routeRepository.GetByIdAsync(command.RouteId, cancellationToken);
-        if (route is null)
+        // §7.3 step 1: if a route is specified, it must exist and be ACTIVE.
+        Route? route = null;
+        if (command.RouteId is { } routeId && routeId != Guid.Empty)
         {
-            return Result.Failure<Guid>(NetworkErrors.RouteNotFound);
+            route = await routeRepository.GetByIdAsync(routeId, cancellationToken);
+            if (route is null)
+            {
+                return Result.Failure<Guid>(NetworkErrors.RouteNotFound);
+            }
+
+            if (!route.IsActive)
+            {
+                return Result.Failure<Guid>(TripErrors.RouteInactive);
+            }
         }
 
-        if (!route.IsActive)
-        {
-            return Result.Failure<Guid>(TripErrors.RouteInactive);
-        }
-
-        // §7.3 step 2: vehicle ACTIVE and its category matches the route (BR-02).
+        // §7.3 step 2: vehicle ACTIVE and, when a route is set, matches its category (BR-02).
         var vehicle = await vehicleRepository.GetByIdAsync(command.VehicleId, cancellationToken);
         if (vehicle is null)
         {
@@ -36,7 +43,7 @@ internal sealed class CreateTripCommandHandler(
         }
 
         if (vehicle.Status != VehicleStatus.Active
-            || vehicle.Category.ToStorageValue() != route.Category.ToString().ToUpperInvariant())
+            || (route is not null && vehicle.Category.ToStorageValue() != route.Category.ToString().ToUpperInvariant()))
         {
             return Result.Failure<Guid>(TripErrors.VehicleNotAssignable);
         }
@@ -64,17 +71,33 @@ internal sealed class CreateTripCommandHandler(
 
         var tripCode = await GenerateCodeAsync(tripRepository, cancellationToken);
 
+        var resolvedFareKobo = command.FareKobo;
+        if (resolvedFareKobo is null)
+        {
+            var routeCategory = vehicle.Category switch
+            {
+                VehicleCategory.Keke => RouteCategory.Keke,
+                VehicleCategory.Cab => RouteCategory.Cab,
+                VehicleCategory.Shuttle => RouteCategory.Shuttle,
+                _ => RouteCategory.Keke,
+            };
+            var categoryFare = await fareRepository.FindPublishedForCategoryAsync(routeCategory, cancellationToken);
+            resolvedFareKobo = categoryFare?.Amount.AmountInKobo;
+        }
+
+        var normalizedRouteId = command.RouteId is { } rid && rid != Guid.Empty ? rid : (Guid?)null;
+
         var tripResult = command.Source == TripSource.Logged
             ? Trip.LogCompleted(
-                command.RouteId, command.VehicleId, command.DriverId,
+                normalizedRouteId, command.VehicleId, command.DriverId,
                 command.StartsAtUtc, command.EndsAtUtc,
                 () => tripCode,
-                command.FareKobo)
+                resolvedFareKobo)
             : Trip.Schedule(
-                command.RouteId, command.VehicleId, command.DriverId,
+                normalizedRouteId, command.VehicleId, command.DriverId,
                 command.StartsAtUtc, command.EndsAtUtc,
                 () => tripCode,
-                command.FareKobo);
+                resolvedFareKobo);
         if (tripResult.IsFailure)
         {
             return Result.Failure<Guid>(tripResult.Error);

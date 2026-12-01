@@ -9,6 +9,7 @@ public sealed record BookingListItem(
     string? RouteCode,
     string? VehicleCode,
     string? VehiclePlate,
+    string? VehicleCategory,
     int? FarePerSeatKobo,
     Guid? PickupStopId,
     Guid? DropoffStopId,
@@ -16,6 +17,8 @@ public sealed record BookingListItem(
     string Status,
     string? RideCode,
     string? DecisionReason,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    DateTime? TripStartsAtUtc = null,
+    DateTime? BoardingDeadlineUtc = null);
 
 public sealed record ListBookingsResponse(IReadOnlyList<BookingListItem> Items, int Page, int PageSize, int Total);

@@ -37,8 +37,15 @@ internal sealed class CreateFareCommandHandler(
 
         if (command.PublishImmediately && command.CanApproveFares)
         {
-            var supersededFare = await fareRepository.FindPublishedForScopeAsync(
-                command.RouteId, command.FromZoneId, command.ToZoneId, cancellationToken);
+            var isCategoryOnly = (command.RouteId is null || command.RouteId == Guid.Empty)
+                && (command.FromZoneId is null || command.FromZoneId == Guid.Empty)
+                && (command.ToZoneId is null || command.ToZoneId == Guid.Empty)
+                && command.Category is not null;
+
+            var supersededFare = isCategoryOnly
+                ? await fareRepository.FindPublishedForCategoryAsync(command.Category!.Value, cancellationToken)
+                : await fareRepository.FindPublishedForScopeAsync(
+                    command.RouteId, command.FromZoneId, command.ToZoneId, cancellationToken);
 
             await unitOfWork.BeginTransactionAsync(cancellationToken);
             try

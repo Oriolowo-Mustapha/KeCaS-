@@ -46,8 +46,7 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
 
         builder.HasIndex(t => t.TripCode).IsUnique();
 
-        builder.Property(t => t.RouteId)
-            .IsRequired();
+        builder.Property(t => t.RouteId);
 
         builder.HasOne<Route>()
             .WithMany()

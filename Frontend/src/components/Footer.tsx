@@ -29,7 +29,7 @@ export function Footer() {
 
         <nav className={styles.footerNav} aria-label="Footer navigation">
           <h2>Go to</h2>
-          <Link href="/routes">Route board</Link>
+          <Link href="/#fares">Fares &amp; rides</Link>
           <Link href="/#verify">Check a vehicle</Link>
           <Link href="/notices">Service notices</Link>
           <Link href="/#book">Request a seat</Link>

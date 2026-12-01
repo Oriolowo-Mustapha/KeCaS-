@@ -48,6 +48,18 @@ internal sealed class FareRepository(ApplicationDbContext context) : IFareReposi
                     && f.ToZoneId == toZoneId,
                 cancellationToken);
 
+    public Task<Fare?> FindPublishedForCategoryAsync(
+        kecas.domain.network.RouteCategory category,
+        CancellationToken cancellationToken = default) =>
+        context.Fares
+            .FirstOrDefaultAsync(
+                f => f.Status == FareStatus.Published
+                    && f.RouteId == null
+                    && f.FromZoneId == null
+                    && f.ToZoneId == null
+                    && f.Category == category,
+                cancellationToken);
+
     public async Task<IReadOnlyList<Fare>> ListPublishedAsync(CancellationToken cancellationToken = default)
     {
         var fares = await context.Fares

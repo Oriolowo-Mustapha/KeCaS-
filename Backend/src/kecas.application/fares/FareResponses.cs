@@ -36,12 +36,16 @@ public static class FareMapper
         IReadOnlyDictionary<Guid, Route> routeById,
         IReadOnlyDictionary<Guid, string> zoneCodeById)
     {
-        var isRouteScope = fare.RouteId is not null;
+        var scope = fare.RouteId is not null
+            ? "route"
+            : fare.FromZoneId is not null
+                ? "zones"
+                : "category";
         var route = fare.RouteId is { } routeId ? routeById.GetValueOrDefault(routeId) : null;
 
         return new FareListItem(
             fare.Id,
-            isRouteScope ? "route" : "zones",
+            scope,
             fare.RouteId,
             route?.Code,
             // Route fares follow the route's category; zone-pair fares carry their own.

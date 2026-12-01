@@ -24,6 +24,7 @@ internal sealed class AutoAssignBookingCommandHandler(
     IUnitOfWork unitOfWork)
     : ICommandHandler<AutoAssignBookingCommand, AutoAssignBookingResult>
 {
+    public const string ModeSelectedLoading = "SELECTED_LOADING_VEHICLE";
     public const string ModeFillingLoading = "FILLING_LOADING_VEHICLE";
     public const string ModeFifoNextDriver = "FIFO_NEXT_DRIVER";
 
@@ -43,171 +44,179 @@ internal sealed class AutoAssignBookingCommandHandler(
             return Result.Failure<AutoAssignBookingResult>(BookingErrors.StopNotFound);
         }
 
-        var normalizedCode = command.RouteCode.Trim().ToUpperInvariant();
-        var activeRoutes = await routeRepository.ListAsync(isActive: true, cancellationToken: cancellationToken);
-        var route = activeRoutes.FirstOrDefault(r => r.Code == normalizedCode);
-        if (route is null)
+        var nowUtc = dateTimeProvider.UtcNow;
+
+        if (command.ScheduledForUtc is { } scheduled
+            && (scheduled < nowUtc.AddMinutes(-2) || scheduled > nowUtc.AddHours(24)))
         {
-            return Result.Failure<AutoAssignBookingResult>(NetworkErrors.RouteNotFound);
+            return Result.Failure<AutoAssignBookingResult>(BookingErrors.ScheduleWindowInvalid);
         }
 
-        var nowUtc = dateTimeProvider.UtcNow;
-        var publishedFare = await fareRepository.FindPublishedForScopeAsync(
-            route.Id, null, null, cancellationToken);
+        Route? route = null;
+        if (!string.IsNullOrWhiteSpace(command.RouteCode))
+        {
+            var normalizedCode = command.RouteCode.Trim().ToUpperInvariant();
+            var activeRoutes = await routeRepository.ListAsync(isActive: true, cancellationToken: cancellationToken);
+            route = activeRoutes.FirstOrDefault(r => r.Code == normalizedCode);
+            if (route is null)
+            {
+                return Result.Failure<AutoAssignBookingResult>(NetworkErrors.RouteNotFound);
+            }
+        }
 
-        // Tier 1: Pool into an existing loading (SCHEDULED) vehicle on this same route,
-        // prioritizing almost-full vehicles so rides fill and depart first.
-        var candidates = await tripRepository.ListAssignableForRouteAsync(route.Code, nowUtc, cancellationToken);
-        var confirmedByTripId = await bookingRepository.SumConfirmedByTripIdsAsync(
-            candidates.Select(t => t.Id).ToList(), cancellationToken);
+        var targetCategory = command.VehicleCategory
+            ?? (route is not null ? MapRouteCategoryToVehicle(route.Category) : (VehicleCategory?)null);
 
-        var orderedCandidates = candidates
-            .OrderByDescending(t => confirmedByTripId.GetValueOrDefault(t.Id, 0))
-            .ThenBy(t => t.StartsAt)
-            .ToList();
+        if (targetCategory is null)
+        {
+            return Result.Failure<AutoAssignBookingResult>(BookingErrors.ScopeInvalid);
+        }
 
-        var candidateVehicleIds = orderedCandidates
-            .Where(t => t.VehicleId.HasValue)
-            .Select(t => t.VehicleId!.Value)
-            .Distinct()
-            .ToList();
-        var candidateVehicleById = (await vehicleRepository.ListByIdsAsync(candidateVehicleIds, cancellationToken))
-            .ToDictionary(v => v.Id);
+        var targetRouteCategory = MapVehicleToRouteCategory(targetCategory.Value);
+        var categoryFare = await fareRepository.FindPublishedForCategoryAsync(targetRouteCategory, cancellationToken);
+        var routeFare = route is not null
+            ? await fareRepository.FindPublishedForScopeAsync(route.Id, null, null, cancellationToken)
+            : null;
+        var defaultFareKobo = categoryFare?.Amount.AmountInKobo ?? routeFare?.Amount.AmountInKobo;
+
+        var activeTrips = await tripRepository.ListActiveTripsAsync(nowUtc, cancellationToken);
 
         await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
-            foreach (var candidate in orderedCandidates)
+            // Tier 0: Passenger explicitly picked a live loading vehicle.
+            if (command.PreferredTripId is { } preferredTripId && preferredTripId != Guid.Empty)
             {
-                if (candidate.VehicleId is not { } vehicleId
-                    || !candidateVehicleById.TryGetValue(vehicleId, out var vehicle))
+                var preferredTrip = await tripRepository.GetByIdAsync(preferredTripId, cancellationToken);
+                if (preferredTrip is null
+                    || preferredTrip.Status != TripStatus.Scheduled
+                    || preferredTrip.EndsAt <= nowUtc
+                    || preferredTrip.VehicleId is not { } prefVehicleId)
                 {
-                    continue;
+                    await unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return Result.Failure<AutoAssignBookingResult>(BookingErrors.VehicleFull);
                 }
 
-                if (vehicle.Status != VehicleStatus.Active)
+                var prefVehicle = await vehicleRepository.GetByIdAsync(prefVehicleId, cancellationToken);
+                if (prefVehicle is null
+                    || prefVehicle.Status != VehicleStatus.Active
+                    || prefVehicle.Category != targetCategory.Value)
                 {
-                    continue;
+                    await unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return Result.Failure<AutoAssignBookingResult>(BookingErrors.VehicleFull);
                 }
 
-                if (command.VehicleCategory is { } requiredCategory && vehicle.Category != requiredCategory)
+                if (!await tripRepository.TryLockAsync(preferredTrip.Id, cancellationToken))
                 {
-                    continue;
+                    await unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return Result.Failure<AutoAssignBookingResult>(BookingErrors.VehicleFull);
                 }
 
-                if (!await tripRepository.TryLockAsync(candidate.Id, cancellationToken))
+                var prefConfirmed = await bookingRepository.SumConfirmedPartySizeAsync(preferredTrip.Id, cancellationToken);
+                if (prefConfirmed + command.PartySize > prefVehicle.Capacity)
                 {
-                    continue;
+                    await unitOfWork.RollbackTransactionAsync(cancellationToken);
+                    return Result.Failure<AutoAssignBookingResult>(BookingErrors.VehicleFull);
                 }
 
-                var confirmedSeats = await bookingRepository.SumConfirmedPartySizeAsync(
-                    candidate.Id, cancellationToken);
-                if (confirmedSeats + command.PartySize > vehicle.Capacity)
-                {
-                    continue;
-                }
-
-                var bookingCode = $"BKG-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
-                var rideCode = $"RIDE-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
-
-                var created = Booking.Request(
-                    candidate.Id,
-                    command.ActorId,
-                    command.PickupStopId,
-                    command.DropoffStopId,
-                    command.PartySize,
+                return await ConfirmExistingTripAsync(
+                    preferredTrip,
+                    prefVehicle,
+                    route,
+                    prefConfirmed,
+                    defaultFareKobo,
+                    ModeSelectedLoading,
+                    command,
                     nowUtc,
-                    bookingCode);
-                if (created.IsFailure)
-                {
-                    await unitOfWork.RollbackTransactionAsync(cancellationToken);
-                    return Result.Failure<AutoAssignBookingResult>(created.Error);
-                }
-
-                var booking = created.Value;
-                var confirmed = booking.Confirm(command.ActorId, rideCode);
-                if (confirmed.IsFailure)
-                {
-                    await unitOfWork.RollbackTransactionAsync(cancellationToken);
-                    return Result.Failure<AutoAssignBookingResult>(confirmed.Error);
-                }
-
-                bookingRepository.Add(booking);
-
-                int? farePerSeatKobo = candidate.FareKobo ?? publishedFare?.Amount.AmountInKobo;
-                int? totalFareKobo = farePerSeatKobo.HasValue
-                    ? farePerSeatKobo.Value * command.PartySize
-                    : null;
-
-                auditWriter.Append(
-                    command.ActorId,
-                    "booking.auto_assigned",
-                    "booking",
-                    booking.Id.ToString(),
-                    after: JsonSerializer.Serialize(new
-                    {
-                        bookingCode = booking.BookingCode,
-                        rideCode = booking.RideCode,
-                        tripId = candidate.Id,
-                        tripCode = candidate.TripCode,
-                        vehicleCode = vehicle.Code.Value,
-                        partySize = booking.PartySize,
-                        farePerSeatKobo,
-                        assignmentMode = ModeFillingLoading,
-                        status = booking.Status.ToStorageValue(),
-                    }));
-
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-                await unitOfWork.CommitTransactionAsync(cancellationToken);
-
-                var seatsRemaining = Math.Max(0, vehicle.Capacity - (confirmedSeats + command.PartySize));
-
-                return Result.Success(new AutoAssignBookingResult(
-                    booking.Id,
-                    booking.BookingCode,
-                    booking.RideCode!,
-                    booking.Status.ToStorageValue(),
-                    candidate.Id,
-                    candidate.TripCode,
-                    route.Code,
-                    route.Name,
-                    vehicle.Code.Value,
-                    vehicle.PlateNumber.Value,
-                    vehicle.Category.ToStorageValue(),
-                    vehicle.Capacity,
-                    seatsRemaining,
-                    candidate.StartsAt,
-                    candidate.EndsAt,
-                    farePerSeatKobo,
-                    totalFareKobo,
-                    ModeFillingLoading));
+                    cancellationToken);
             }
 
-            // Tier 2: No existing loading vehicle on this route has room.
-            // Dispatch the next free vehicle + driver in FIFO order (time-based availability).
-            var activeTrips = await tripRepository.ListActiveTripsAsync(nowUtc, cancellationToken);
+            // Tier 1: Board-now request (no future schedule) pools into the most-filled
+            // loading vehicle of the same vehicle category so rides fill and depart first.
+            var isBoardNow = command.ScheduledForUtc is null || command.ScheduledForUtc <= nowUtc.AddMinutes(10);
+            if (isBoardNow)
+            {
+                var scheduledTrips = activeTrips
+                    .Where(t => t.Status == TripStatus.Scheduled && t.VehicleId.HasValue && t.EndsAt > nowUtc)
+                    .ToList();
+
+                var confirmedByTripId = await bookingRepository.SumConfirmedByTripIdsAsync(
+                    scheduledTrips.Select(t => t.Id).ToList(), cancellationToken);
+
+                var candidateVehicleIds = scheduledTrips
+                    .Select(t => t.VehicleId!.Value)
+                    .Distinct()
+                    .ToList();
+                var candidateVehicleById = (await vehicleRepository.ListByIdsAsync(candidateVehicleIds, cancellationToken))
+                    .ToDictionary(v => v.Id);
+
+                var orderedCandidates = scheduledTrips
+                    .Where(t => route is null || t.RouteId == route.Id)
+                    .OrderByDescending(t => confirmedByTripId.GetValueOrDefault(t.Id, 0))
+                    .ThenBy(t => t.StartsAt)
+                    .ToList();
+
+                foreach (var candidate in orderedCandidates)
+                {
+                    if (!candidateVehicleById.TryGetValue(candidate.VehicleId!.Value, out var vehicle)
+                        || vehicle.Status != VehicleStatus.Active
+                        || vehicle.Category != targetCategory.Value)
+                    {
+                        continue;
+                    }
+
+                    if (!await tripRepository.TryLockAsync(candidate.Id, cancellationToken))
+                    {
+                        continue;
+                    }
+
+                    var confirmedSeats = await bookingRepository.SumConfirmedPartySizeAsync(
+                        candidate.Id, cancellationToken);
+                    if (confirmedSeats + command.PartySize > vehicle.Capacity)
+                    {
+                        continue;
+                    }
+
+                    return await ConfirmExistingTripAsync(
+                        candidate,
+                        vehicle,
+                        route,
+                        confirmedSeats,
+                        defaultFareKobo,
+                        ModeFillingLoading,
+                        command,
+                        nowUtc,
+                        cancellationToken);
+                }
+            }
+
+            // Tier 2: Dispatch the next free vehicle + driver in FIFO order.
+            var startsAtUtc = command.ScheduledForUtc is { } sched && sched > nowUtc.AddMinutes(2)
+                ? sched.ToUniversalTime()
+                : nowUtc.AddMinutes(10);
+            var routeMinutes = route is not null && route.Stops.Count > 0 ? route.Stops.Max(s => s.MinsFromStart) : 15;
+            var endsAtUtc = startsAtUtc.AddMinutes(Math.Clamp(routeMinutes + 10, 20, 45));
+
             var busyVehicleIds = activeTrips
-                .Where(t => t.VehicleId.HasValue)
+                .Where(t => t.VehicleId.HasValue && t.StartsAt < endsAtUtc && t.EndsAt > startsAtUtc)
                 .Select(t => t.VehicleId!.Value)
                 .ToHashSet();
             var busyDriverIds = activeTrips
-                .Where(t => t.DriverId.HasValue)
+                .Where(t => t.DriverId.HasValue && t.StartsAt < endsAtUtc && t.EndsAt > startsAtUtc)
                 .Select(t => t.DriverId!.Value)
                 .ToHashSet();
 
-            var routeCategoryStorage = route.Category.ToString().ToUpperInvariant();
             var allVehicles = await vehicleRepository.ListAllAsync(cancellationToken);
             var freeVehicles = allVehicles
                 .Where(v =>
                     v.Status == VehicleStatus.Active
-                    && v.Category.ToStorageValue() == routeCategoryStorage
-                    && (command.VehicleCategory is null || v.Category == command.VehicleCategory.Value)
+                    && v.Category == targetCategory.Value
                     && v.Capacity >= command.PartySize
                     && !busyVehicleIds.Contains(v.Id))
                 .OrderBy(v => v.Code.Value, StringComparer.Ordinal)
                 .ToList();
 
-            var today = DateOnly.FromDateTime(nowUtc);
+            var today = DateOnly.FromDateTime(startsAtUtc);
             var allDrivers = await driverRepository.ListAsync(1, 200, cancellationToken: cancellationToken);
             var freeDrivers = allDrivers
                 .Where(d => d.CanCheckIn(today) && !busyDriverIds.Contains(d.Id))
@@ -224,11 +233,11 @@ internal sealed class AutoAssignBookingCommandHandler(
             var lastTripEndByDriver = await tripRepository.GetLastTripEndByDriverIdsAsync(
                 freeDrivers.Select(d => d.Id).ToList(), cancellationToken);
 
-            var originStopId = route.Stops.OrderBy(s => s.Seq).FirstOrDefault()?.StopId;
+            var originStopId = route?.Stops.OrderBy(s => s.Seq).FirstOrDefault()?.StopId;
             var openShifts = await shiftRepository.ListOpenAsync(cancellationToken);
 
-            Vehicle? selectedVehicle = null;
-            Driver? selectedDriver = null;
+            Vehicle selectedVehicle;
+            Driver selectedDriver;
 
             var rankedShift = openShifts
                 .Where(s => freeVehicleById.ContainsKey(s.VehicleId) && freeDriverById.ContainsKey(s.DriverId))
@@ -254,19 +263,16 @@ internal sealed class AutoAssignBookingCommandHandler(
                 selectedVehicle = freeVehicles[0];
             }
 
-            var routeMinutes = route.Stops.Count > 0 ? route.Stops.Max(s => s.MinsFromStart) : 15;
-            var maxRideMinutes = Math.Clamp(routeMinutes + 10, 20, 45);
-            var endsAtUtc = nowUtc.AddMinutes(maxRideMinutes);
             var tripCode = $"TRP-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
 
             var tripResult = Trip.OpenFromBooking(
-                route.Id,
+                route?.Id,
                 selectedVehicle.Id,
                 selectedDriver.Id,
-                nowUtc,
+                startsAtUtc,
                 endsAtUtc,
                 () => tripCode,
-                publishedFare?.Amount.AmountInKobo);
+                defaultFareKobo);
             if (tripResult.IsFailure)
             {
                 await unitOfWork.RollbackTransactionAsync(cancellationToken);
@@ -286,7 +292,8 @@ internal sealed class AutoAssignBookingCommandHandler(
                 command.DropoffStopId,
                 command.PartySize,
                 nowUtc,
-                newBookingCode);
+                newBookingCode,
+                newTrip.StartsAt);
             if (newBookingResult.IsFailure)
             {
                 await unitOfWork.RollbackTransactionAsync(cancellationToken);
@@ -303,7 +310,7 @@ internal sealed class AutoAssignBookingCommandHandler(
 
             bookingRepository.Add(newBooking);
 
-            int? unitFareKobo = newTrip.FareKobo ?? publishedFare?.Amount.AmountInKobo;
+            int? unitFareKobo = newTrip.FareKobo ?? defaultFareKobo;
             int? totalNewFareKobo = unitFareKobo.HasValue ? unitFareKobo.Value * command.PartySize : null;
 
             auditWriter.Append(
@@ -338,6 +345,7 @@ internal sealed class AutoAssignBookingCommandHandler(
                     partySize = newBooking.PartySize,
                     farePerSeatKobo = unitFareKobo,
                     assignmentMode = ModeFifoNextDriver,
+                    boardingDeadlineUtc = newBooking.BoardingDeadlineUtc,
                     status = newBooking.Status.ToStorageValue(),
                 }));
 
@@ -353,8 +361,8 @@ internal sealed class AutoAssignBookingCommandHandler(
                 newBooking.Status.ToStorageValue(),
                 newTrip.Id,
                 newTrip.TripCode,
-                route.Code,
-                route.Name,
+                route?.Code ?? $"{selectedVehicle.Category.ToStorageValue()} PARK",
+                route?.Name ?? $"Park Dispatch ({selectedVehicle.Category.ToStorageValue()})",
                 selectedVehicle.Code.Value,
                 selectedVehicle.PlateNumber.Value,
                 selectedVehicle.Category.ToStorageValue(),
@@ -364,7 +372,8 @@ internal sealed class AutoAssignBookingCommandHandler(
                 newTrip.EndsAt,
                 unitFareKobo,
                 totalNewFareKobo,
-                ModeFifoNextDriver));
+                ModeFifoNextDriver,
+                newBooking.BoardingDeadlineUtc));
         }
         catch
         {
@@ -372,4 +381,108 @@ internal sealed class AutoAssignBookingCommandHandler(
             throw;
         }
     }
+
+    private async Task<Result<AutoAssignBookingResult>> ConfirmExistingTripAsync(
+        Trip candidate,
+        Vehicle vehicle,
+        Route? route,
+        int confirmedSeats,
+        int? defaultFareKobo,
+        string mode,
+        AutoAssignBookingCommand command,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var bookingCode = $"BKG-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+        var rideCode = $"RIDE-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+
+        var created = Booking.Request(
+            candidate.Id,
+            command.ActorId,
+            command.PickupStopId,
+            command.DropoffStopId,
+            command.PartySize,
+            nowUtc,
+            bookingCode,
+            candidate.StartsAt);
+        if (created.IsFailure)
+        {
+            await unitOfWork.RollbackTransactionAsync(cancellationToken);
+            return Result.Failure<AutoAssignBookingResult>(created.Error);
+        }
+
+        var booking = created.Value;
+        var confirmed = booking.Confirm(command.ActorId, rideCode);
+        if (confirmed.IsFailure)
+        {
+            await unitOfWork.RollbackTransactionAsync(cancellationToken);
+            return Result.Failure<AutoAssignBookingResult>(confirmed.Error);
+        }
+
+        bookingRepository.Add(booking);
+
+        int? farePerSeatKobo = candidate.FareKobo ?? defaultFareKobo;
+        int? totalFareKobo = farePerSeatKobo.HasValue ? farePerSeatKobo.Value * command.PartySize : null;
+
+        auditWriter.Append(
+            command.ActorId,
+            "booking.auto_assigned",
+            "booking",
+            booking.Id.ToString(),
+            after: JsonSerializer.Serialize(new
+            {
+                bookingCode = booking.BookingCode,
+                rideCode = booking.RideCode,
+                tripId = candidate.Id,
+                tripCode = candidate.TripCode,
+                vehicleCode = vehicle.Code.Value,
+                partySize = booking.PartySize,
+                farePerSeatKobo,
+                assignmentMode = mode,
+                boardingDeadlineUtc = booking.BoardingDeadlineUtc,
+                status = booking.Status.ToStorageValue(),
+            }));
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.CommitTransactionAsync(cancellationToken);
+
+        var seatsRemaining = Math.Max(0, vehicle.Capacity - (confirmedSeats + command.PartySize));
+
+        return Result.Success(new AutoAssignBookingResult(
+            booking.Id,
+            booking.BookingCode,
+            booking.RideCode!,
+            booking.Status.ToStorageValue(),
+            candidate.Id,
+            candidate.TripCode,
+            route?.Code ?? $"{vehicle.Category.ToStorageValue()} PARK",
+            route?.Name ?? $"Park Dispatch ({vehicle.Category.ToStorageValue()})",
+            vehicle.Code.Value,
+            vehicle.PlateNumber.Value,
+            vehicle.Category.ToStorageValue(),
+            vehicle.Capacity,
+            seatsRemaining,
+            candidate.StartsAt,
+            candidate.EndsAt,
+            farePerSeatKobo,
+            totalFareKobo,
+            mode,
+            booking.BoardingDeadlineUtc));
+    }
+
+    private static VehicleCategory MapRouteCategoryToVehicle(RouteCategory category) => category switch
+    {
+        RouteCategory.Keke => VehicleCategory.Keke,
+        RouteCategory.Cab => VehicleCategory.Cab,
+        RouteCategory.Shuttle => VehicleCategory.Shuttle,
+        _ => VehicleCategory.Keke,
+    };
+
+    private static RouteCategory MapVehicleToRouteCategory(VehicleCategory category) => category switch
+    {
+        VehicleCategory.Keke => RouteCategory.Keke,
+        VehicleCategory.Cab => RouteCategory.Cab,
+        VehicleCategory.Shuttle => RouteCategory.Shuttle,
+        _ => RouteCategory.Keke,
+    };
 }

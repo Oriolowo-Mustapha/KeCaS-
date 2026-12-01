@@ -112,7 +112,7 @@ internal sealed class VerifyRideCodeCommandHandler(
         }
 
         var passenger = await userRepository.GetByIdAsync(booking.PassengerId, cancellationToken);
-        var route = await routeRepository.GetByIdAsync(trip.RouteId, cancellationToken);
+        var route = trip.RouteId is { } rid ? await routeRepository.GetByIdAsync(rid, cancellationToken) : null;
 
         var isValid = booking.Status is BookingStatus.Confirmed or BookingStatus.Completed;
 

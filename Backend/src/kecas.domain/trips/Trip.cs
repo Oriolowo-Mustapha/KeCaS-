@@ -13,7 +13,7 @@ public sealed class Trip : Entity
     private Trip(
         Guid id,
         string tripCode,
-        Guid routeId,
+        Guid? routeId,
         Guid? vehicleId,
         Guid? driverId,
         TripSource source,
@@ -42,7 +42,7 @@ public sealed class Trip : Entity
     /// <summary>Unique human-facing code, e.g. TRP-3F91A2C7 (BR-01).</summary>
     public string TripCode { get; private set; } = string.Empty;
 
-    public Guid RouteId { get; private set; }
+    public Guid? RouteId { get; private set; }
 
     public Guid? VehicleId { get; private set; }
 
@@ -69,7 +69,7 @@ public sealed class Trip : Entity
 
     /// <summary>§5.2: walk-up keke/cab runs logged after the fact — directly COMPLETED.</summary>
     public static Result<Trip> LogCompleted(
-        Guid routeId,
+        Guid? routeId,
         Guid? vehicleId,
         Guid? driverId,
         DateTime startedAtUtc,
@@ -102,7 +102,7 @@ public sealed class Trip : Entity
 
     /// <summary>A scheduled trip with an assigned driver and vehicle (§7.3).</summary>
     public static Result<Trip> Schedule(
-        Guid routeId,
+        Guid? routeId,
         Guid vehicleId,
         Guid driverId,
         DateTime startsAtUtc,
@@ -138,7 +138,7 @@ public sealed class Trip : Entity
     /// when the next free driver in the FIFO queue is dispatched.
     /// </summary>
     public static Result<Trip> OpenFromBooking(
-        Guid routeId,
+        Guid? routeId,
         Guid vehicleId,
         Guid driverId,
         DateTime startsAtUtc,

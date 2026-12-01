@@ -6,6 +6,7 @@ using kecas.domain.abstractions;
 using kecas.domain.bookings;
 using kecas.domain.common;
 using kecas.domain.fares;
+using kecas.domain.fleet;
 using kecas.domain.network;
 using kecas.domain.payments;
 using kecas.domain.trips;
@@ -19,6 +20,7 @@ public sealed class CreateBachsCheckoutCommandHandlerTests
     private readonly IBookingRepository _bookingRepository = Substitute.For<IBookingRepository>();
     private readonly ITripRepository _tripRepository = Substitute.For<ITripRepository>();
     private readonly IRouteRepository _routeRepository = Substitute.For<IRouteRepository>();
+    private readonly IVehicleRepository _vehicleRepository = Substitute.For<IVehicleRepository>();
     private readonly IFareRepository _fareRepository = Substitute.For<IFareRepository>();
     private readonly IUserRepository _userRepository = Substitute.For<IUserRepository>();
     private readonly IPaymentRepository _paymentRepository = Substitute.For<IPaymentRepository>();
@@ -31,6 +33,7 @@ public sealed class CreateBachsCheckoutCommandHandlerTests
         _bookingRepository,
         _tripRepository,
         _routeRepository,
+        _vehicleRepository,
         _fareRepository,
         _userRepository,
         _paymentRepository,

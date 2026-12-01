@@ -97,6 +97,9 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
             .HasColumnName("created_at_utc")
             .IsRequired();
 
+        builder.Property(b => b.BoardingDeadlineUtc)
+            .HasColumnName("boarding_deadline_utc");
+
         // Board views: by status over time, and per trip.
         builder.HasIndex(b => new { b.Status, b.CreatedAtUtc });
         builder.HasIndex(b => b.TripId);

@@ -17,7 +17,8 @@ public sealed class Booking : Entity
         Guid? dropoffStopId,
         int partySize,
         BookingStatus status,
-        DateTime createdAtUtc)
+        DateTime createdAtUtc,
+        DateTime? boardingDeadlineUtc = null)
         : base(id)
     {
         BookingCode = bookingCode;
@@ -28,6 +29,7 @@ public sealed class Booking : Entity
         PartySize = partySize;
         Status = status;
         CreatedAtUtc = createdAtUtc;
+        BoardingDeadlineUtc = boardingDeadlineUtc;
     }
 
     private Booking()
@@ -59,6 +61,8 @@ public sealed class Booking : Entity
 
     public DateTime CreatedAtUtc { get; private set; }
 
+    public DateTime? BoardingDeadlineUtc { get; private set; }
+
     public static Result<Booking> Request(
         Guid tripId,
         Guid passengerId,
@@ -66,7 +70,8 @@ public sealed class Booking : Entity
         Guid? dropoffStopId,
         int partySize,
         DateTime createdAtUtc,
-        string bookingCode)
+        string bookingCode,
+        DateTime? boardingDeadlineUtc = null)
     {
         if (tripId == Guid.Empty || passengerId == Guid.Empty)
         {
@@ -92,7 +97,8 @@ public sealed class Booking : Entity
             dropoffStopId is { } d && d != Guid.Empty ? d : null,
             partySize,
             BookingStatus.Requested,
-            createdAtUtc);
+            createdAtUtc,
+            boardingDeadlineUtc);
     }
 
     /// <summary>§7.4 step 4: capacity is checked by the handler inside a transaction.</summary>

@@ -1,38 +1,52 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { useAuthSession } from "@/components/useAuthSession";
 import { isStaffRole } from "@/lib/auth-validation";
-import type { Route } from "@/lib/schemas";
+import { naira, type FareItem } from "@/lib/schemas";
 import styles from "./cta.module.css";
 
-export function CtaSection({ routes }: { routes: Route[] | null }) {
+type VehicleChoice = "KEKE" | "CAB" | "SHUTTLE";
+type TimingChoice = "now" | "15" | "30" | "60";
+
+const VEHICLES: ReadonlyArray<{ id: VehicleChoice; label: string; capacity: number }> = [
+  { id: "KEKE", label: "Keke (4 seats)", capacity: 4 },
+  { id: "CAB", label: "Cab (4 seats)", capacity: 4 },
+  { id: "SHUTTLE", label: "Shuttle (8 seats · 2+3+3)", capacity: 8 },
+];
+
+const TIMINGS: ReadonlyArray<{ id: TimingChoice; label: string }> = [
+  { id: "now", label: "Board now" },
+  { id: "15", label: "+15 min" },
+  { id: "30", label: "+30 min" },
+  { id: "60", label: "+1 hr" },
+];
+
+export function CtaSection({ fares = [] }: { fares?: FareItem[] }) {
   const router = useRouter();
   const { user, dashboardHref } = useAuthSession();
-  const [routeCode, setRouteCode] = useState("");
+  const [vehicle, setVehicle] = useState<VehicleChoice>("KEKE");
   const [seats, setSeats] = useState(1);
+  const [when, setWhen] = useState<TimingChoice>("now");
   const [navigating, startNavigation] = useTransition();
 
-  useEffect(() => {
-    const onSelectRoute = (event: Event) => {
-      const code = (event as CustomEvent<string>).detail;
-      if (typeof code === "string" && code) setRouteCode(code);
-    };
-    window.addEventListener("kecas:select-route", onSelectRoute);
-    return () => window.removeEventListener("kecas:select-route", onSelectRoute);
-  }, []);
-
-  const firstRoute = routes === null ? null : (routes[0]?.code ?? null);
-  const routeIsAvailable = routes?.some((route) => route.code === routeCode) ?? false;
-  const chosen = (routeIsAvailable ? routeCode : firstRoute) || "";
-  const canContinue = routes !== null && routes.length > 0 && chosen.length > 0;
+  const maxSeats = vehicle === "SHUTTLE" ? 8 : 4;
+  const clampedSeats = Math.min(seats, maxSeats);
+  const unitFare = fares.find(
+    (f) => f.scope === "category" && f.category?.toUpperCase() === vehicle,
+  )?.amountKobo;
+  const totalEstimate = unitFare ? unitFare * clampedSeats : null;
 
   function request(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canContinue || navigating) return;
+    if (navigating) return;
 
-    const params = new URLSearchParams({ route: chosen, seats: String(seats) });
+    const params = new URLSearchParams({
+      vehicle,
+      seats: String(clampedSeats),
+      when,
+    });
     const target =
       user && !isStaffRole(user.roles)
         ? `/book?${params.toString()}`
@@ -52,8 +66,8 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
           Board a ride now
         </h2>
         <p className={styles.after}>
-          Pick your route and seats. KeCaS places you in a loading vehicle at
-          the park or dispatches the next free driver in line.
+          Pick your vehicle type and departure time. Choose a live loading vehicle
+          at the park or join the next driver in line, pay, and head to the park.
         </p>
       </div>
 
@@ -64,50 +78,72 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
         <div className={styles.ticketMain}>
           <div className={styles.dialogTitleRow}>
             <h3 className={styles.dialogTitle}>
-              {user ? "Instant vehicle & driver assignment" : "Boarding pass continues after sign-in"}
+              {user ? "Instant vehicle & timing pass" : "Boarding pass continues after sign-in"}
             </h3>
             <span className={styles.ticketMark} aria-hidden="true">
               K
             </span>
           </div>
           <p className={styles.dialogNote}>
-            FIFO rank dispatch · Keke (4), Cab (4), Shuttle (8).
+            Keke (4) · Cab (4) · Shuttle (8) · Live loading &amp; scheduled rides.
           </p>
 
-          <label className={styles.fieldLabel} htmlFor="route-select">
-            Route
+          <label className={styles.fieldLabel} htmlFor="vehicle-select">
+            Vehicle type
           </label>
           <select
-            id="route-select"
+            id="vehicle-select"
             className={styles.select}
-            value={chosen}
-            onChange={(event) => setRouteCode(event.target.value)}
-            disabled={!canContinue}
+            value={vehicle}
+            onChange={(event) => {
+              const next = event.target.value as VehicleChoice;
+              setVehicle(next);
+              if (next !== "SHUTTLE" && seats > 4) setSeats(4);
+            }}
           >
-            {!canContinue ? (
-              <option value="">Routes not posted yet</option>
-            ) : (
-              routes.map((route) => (
-                <option key={route.code} value={route.code}>
-                  {route.code} — {route.name}
+            {VEHICLES.map((v) => {
+              const price = fares.find(
+                (f) => f.scope === "category" && f.category?.toUpperCase() === v.id,
+              )?.amountKobo;
+              return (
+                <option key={v.id} value={v.id}>
+                  {v.label} {price ? `· ${naira(price)}/seat` : ""}
                 </option>
-              ))
-            )}
+              );
+            })}
           </select>
 
           <span className={styles.fieldLabel} id="seats-label">
             Seats
           </span>
           <div className={styles.seats} role="group" aria-labelledby="seats-label">
-            {[1, 2, 3, 4].map((count) => (
+            {Array.from({ length: maxSeats }, (_, idx) => idx + 1).map((count) => (
               <button
                 key={count}
                 type="button"
                 className={styles.seat}
-                aria-pressed={seats === count}
+                aria-pressed={clampedSeats === count}
                 onClick={() => setSeats(count)}
               >
                 {count}
+              </button>
+            ))}
+          </div>
+
+          <span className={styles.fieldLabel} id="timing-label" style={{ marginTop: "0.75rem" }}>
+            When
+          </span>
+          <div className={styles.seats} role="group" aria-labelledby="timing-label">
+            {TIMINGS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={styles.seat}
+                style={{ width: "auto", paddingInline: "0.65rem" }}
+                aria-pressed={when === t.id}
+                onClick={() => setWhen(t.id)}
+              >
+                {t.label}
               </button>
             ))}
           </div>
@@ -119,9 +155,10 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
         <div className={styles.ticketStub}>
           <div className={styles.stubMeta}>
             <span className={styles.stubHeading}>BOARDING PASS</span>
-            <span className={styles.stubRoute}>{chosen || "RANK"}</span>
+            <span className={styles.stubRoute}>{vehicle}</span>
             <span className={styles.stubSeats}>
-              0{seats} {seats === 1 ? "SEAT" : "SEATS"}
+              0{clampedSeats} {clampedSeats === 1 ? "SEAT" : "SEATS"}
+              {totalEstimate ? ` · ${naira(totalEstimate)}` : ""}
             </span>
           </div>
 
@@ -139,23 +176,8 @@ export function CtaSection({ routes }: { routes: Route[] | null }) {
             <rect x="78" y="0" width="6" height="24" />
           </svg>
 
-          <button
-            className={`button ${styles.primary}`}
-            type="submit"
-            disabled={!canContinue || navigating}
-          >
-            <span>
-              {navigating
-                ? "Opening pass…"
-                : user && !isStaffRole(user.roles)
-                  ? "Assign ride"
-                  : user
-                    ? "Open dashboard"
-                    : "Sign in to board"}
-            </span>
-            <svg className={styles.stubArrow} viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M3 8h10M9 4l4 4-4 4" />
-            </svg>
+          <button type="submit" className={styles.submit}>
+            {navigating ? "Opening desk..." : user ? "Choose vehicle" : "Continue"}
           </button>
         </div>
       </form>

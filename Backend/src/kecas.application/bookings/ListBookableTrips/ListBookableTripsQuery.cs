@@ -53,8 +53,9 @@ internal sealed class ListBookableTripsQueryHandler(
             trips.Select(t => t.Id).ToList(), cancellationToken);
 
         var routeId = trips[0].RouteId;
-        var publishedFare = await fareRepository.FindPublishedForScopeAsync(
-            routeId, null, null, cancellationToken);
+        var publishedFare = routeId is { } rid
+            ? await fareRepository.FindPublishedForScopeAsync(rid, null, null, cancellationToken)
+            : null;
 
         var items = trips
             .Select(trip =>

@@ -7,7 +7,7 @@ using kecas.domain.trips;
 public sealed record TripListItem(
     Guid Id,
     string TripCode,
-    Guid RouteId,
+    Guid? RouteId,
     string RouteCode,
     Guid? VehicleId,
     string? VehicleCode,
@@ -33,7 +33,7 @@ public static class TripMapper
         IReadOnlyDictionary<Guid, Vehicle> vehicleById,
         IReadOnlyDictionary<Guid, int>? confirmedSeatsByTripId = null)
     {
-        var route = routeById.GetValueOrDefault(trip.RouteId);
+        var route = trip.RouteId is { } rid ? routeById.GetValueOrDefault(rid) : null;
         var vehicle = trip.VehicleId is { } vehicleId ? vehicleById.GetValueOrDefault(vehicleId) : null;
         var confirmedSeats = confirmedSeatsByTripId?.GetValueOrDefault(trip.Id, 0) ?? 0;
 
@@ -41,7 +41,7 @@ public static class TripMapper
             trip.Id,
             trip.TripCode,
             trip.RouteId,
-            route?.Code ?? string.Empty,
+            route?.Code ?? (vehicle is not null ? $"{vehicle.Category.ToStorageValue()} PARK" : "PARK"),
             trip.VehicleId,
             vehicle?.Code.Value,
             vehicle?.PlateNumber.Value,

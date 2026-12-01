@@ -9,7 +9,7 @@ using kecas.domain.trips;
 /// </summary>
 public sealed record CreateTripCommand(
     Guid ActorId,
-    Guid RouteId,
+    Guid? RouteId,
     Guid VehicleId,
     Guid DriverId,
     DateTime StartsAtUtc,

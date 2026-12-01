@@ -34,7 +34,7 @@ internal sealed class ListMyTripsQueryHandler(
         var total = await tripRepository.CountAsync(
             query.Status, driverId: driver.Id, cancellationToken: cancellationToken);
 
-        var routeIds = trips.Select(t => t.RouteId).Distinct().ToList();
+        var routeIds = trips.Where(t => t.RouteId.HasValue).Select(t => t.RouteId!.Value).Distinct().ToList();
         var routeById = routeIds.Count == 0
             ? new Dictionary<Guid, Route>()
             : (await routeRepository.ListAsync(cancellationToken: cancellationToken))

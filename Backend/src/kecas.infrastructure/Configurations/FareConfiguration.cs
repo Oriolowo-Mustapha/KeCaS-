@@ -17,11 +17,12 @@ internal sealed class FareConfiguration : IEntityTypeConfiguration<Fare>
                 "status IN ('DRAFT', 'PENDING_APPROVAL', 'PUBLISHED', 'REJECTED', 'SUPERSEDED')");
 
             // Scope: a whole route XOR a category-tagged from/to zone pair
-            // (§4.2, FR-08; §6.3 shows the category on the fare).
+            // XOR a standalone vehicle-category flat fare.
             table.HasCheckConstraint(
                 "ck_fares_scope",
                 "(route_id IS NOT NULL AND category IS NULL AND from_zone_id IS NULL AND to_zone_id IS NULL) "
-                + "OR (route_id IS NULL AND from_zone_id IS NOT NULL AND to_zone_id IS NOT NULL AND category IS NOT NULL)");
+                + "OR (route_id IS NULL AND from_zone_id IS NOT NULL AND to_zone_id IS NOT NULL AND category IS NOT NULL) "
+                + "OR (route_id IS NULL AND from_zone_id IS NULL AND to_zone_id IS NULL AND category IS NOT NULL)");
 
             table.HasCheckConstraint(
                 "ck_fares_category",
@@ -122,6 +123,11 @@ internal sealed class FareConfiguration : IEntityTypeConfiguration<Fare>
         builder.HasIndex(f => new { f.FromZoneId, f.ToZoneId, f.Category })
             .IsUnique()
             .HasFilter("\"status\" = 'PUBLISHED'");
+
+        builder.HasIndex(f => f.Category)
+            .HasDatabaseName("ix_fares_category_published")
+            .IsUnique()
+            .HasFilter("\"status\" = 'PUBLISHED' AND \"route_id\" IS NULL AND \"from_zone_id\" IS NULL AND \"to_zone_id\" IS NULL");
 
         builder.HasIndex(f => f.Status);
     }

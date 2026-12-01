@@ -14,6 +14,7 @@ internal sealed class CreateBachsCheckoutCommandHandler(
     IBookingRepository bookingRepository,
     ITripRepository tripRepository,
     IRouteRepository routeRepository,
+    IVehicleRepository vehicleRepository,
     IFareRepository fareRepository,
     IUserRepository userRepository,
     IPaymentRepository paymentRepository,
@@ -58,9 +59,28 @@ internal sealed class CreateBachsCheckoutCommandHandler(
         }
 
         int? unitFareKobo = trip.FareKobo;
-        if (unitFareKobo is null)
+        kecas.domain.fleet.Vehicle? vehicle = null;
+        if (trip.VehicleId is { } vid)
         {
-            var fare = await fareRepository.FindPublishedForScopeAsync(trip.RouteId, null, null, cancellationToken);
+            vehicle = await vehicleRepository.GetByIdAsync(vid, cancellationToken);
+        }
+
+        if (unitFareKobo is null && vehicle is not null)
+        {
+            var routeCategory = vehicle.Category switch
+            {
+                kecas.domain.common.VehicleCategory.Keke => kecas.domain.network.RouteCategory.Keke,
+                kecas.domain.common.VehicleCategory.Cab => kecas.domain.network.RouteCategory.Cab,
+                kecas.domain.common.VehicleCategory.Shuttle => kecas.domain.network.RouteCategory.Shuttle,
+                _ => kecas.domain.network.RouteCategory.Keke,
+            };
+            var catFare = await fareRepository.FindPublishedForCategoryAsync(routeCategory, cancellationToken);
+            unitFareKobo = catFare?.Amount.AmountInKobo;
+        }
+
+        if (unitFareKobo is null && trip.RouteId is { } rid)
+        {
+            var fare = await fareRepository.FindPublishedForScopeAsync(rid, null, null, cancellationToken);
             unitFareKobo = fare?.Amount.AmountInKobo;
         }
 
@@ -71,10 +91,11 @@ internal sealed class CreateBachsCheckoutCommandHandler(
 
         var amountKobo = unitFareKobo.Value * booking.PartySize;
         var passenger = await userRepository.GetByIdAsync(command.ActorId, cancellationToken);
-        var route = await routeRepository.GetByIdAsync(trip.RouteId, cancellationToken);
+        var route = trip.RouteId is { } routeId ? await routeRepository.GetByIdAsync(routeId, cancellationToken) : null;
 
         var reference = $"BACHS-{Guid.NewGuid():N}"[..18].ToUpperInvariant();
         var baseReturn = command.ReturnBaseUrl.TrimEnd('/');
+        var scopeLabel = route?.Code ?? vehicle?.Category.ToStorageValue() ?? "PARK";
 
         var sessionResult = await bachsClient.CreateCheckoutSessionAsync(
             new BachsCheckoutRequest(
@@ -83,7 +104,7 @@ internal sealed class CreateBachsCheckoutCommandHandler(
                 "NGN",
                 passenger?.Email.Value ?? "passenger@kecas.test",
                 passenger?.FullName ?? "KeCaS Passenger",
-                $"KeCaS Seat Pass ({route?.Code ?? trip.RouteId.ToString()} · {booking.BookingCode})",
+                $"KeCaS Seat Pass ({scopeLabel} · {booking.BookingCode})",
                 $"{baseReturn}/book?payment=success&ref={Uri.EscapeDataString(reference)}",
                 $"{baseReturn}/book?payment=cancelled&ref={Uri.EscapeDataString(reference)}",
                 new Dictionary<string, string>

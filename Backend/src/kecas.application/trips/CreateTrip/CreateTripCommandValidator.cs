@@ -7,7 +7,6 @@ internal sealed class CreateTripCommandValidator : AbstractValidator<CreateTripC
 {
     public CreateTripCommandValidator()
     {
-        RuleFor(c => c.RouteId).NotEmpty().WithMessage("A route is required (BR-04).");
         RuleFor(c => c.VehicleId).NotEmpty().WithMessage("A vehicle is required.");
         RuleFor(c => c.DriverId).NotEmpty().WithMessage("A driver is required.");
 

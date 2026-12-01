@@ -29,7 +29,7 @@ internal sealed class ListBookingsQueryHandler(
         var tripById = (await tripRepository.ListByIdsAsync(tripIds, cancellationToken))
             .ToDictionary(t => t.Id);
 
-        var routeIds = tripById.Values.Select(t => t.RouteId).Distinct().ToList();
+        var routeIds = tripById.Values.Where(t => t.RouteId.HasValue).Select(t => t.RouteId!.Value).Distinct().ToList();
         var routeById = routeIds.Count == 0
             ? new Dictionary<Guid, kecas.domain.network.Route>()
             : (await routeRepository.ListAsync(cancellationToken: cancellationToken))
@@ -54,15 +54,22 @@ internal sealed class ListBookingsQueryHandler(
             }
         }
 
+        var publishedCategoryFares = (await fareRepository.ListPublishedAsync(cancellationToken))
+            .Where(f => f.RouteId is null && f.FromZoneId is null && f.ToZoneId is null && f.Category.HasValue)
+            .ToDictionary(f => f.Category!.Value.ToString().ToUpperInvariant(), f => f.Amount.AmountInKobo);
+
         var items = bookings
             .Select(b =>
             {
                 var trip = tripById.GetValueOrDefault(b.TripId);
-                var route = trip is not null ? routeById.GetValueOrDefault(trip.RouteId) : null;
+                var route = trip?.RouteId is { } rid ? routeById.GetValueOrDefault(rid) : null;
                 var vehicle = trip?.VehicleId is { } vid ? vehicleById.GetValueOrDefault(vid) : null;
+                var catStorage = vehicle?.Category.ToStorageValue();
                 int? farePerSeatKobo = trip is null
                     ? null
-                    : trip.FareKobo ?? (publishedFareByRouteId.TryGetValue(trip.RouteId, out var rf) ? rf : null);
+                    : trip.FareKobo
+                        ?? (trip.RouteId is { } fareRid && publishedFareByRouteId.TryGetValue(fareRid, out var rf) ? (int?)rf : null)
+                        ?? (catStorage is not null && publishedCategoryFares.TryGetValue(catStorage, out var cf) ? (int?)cf : null);
 
                 return new BookingListItem(
                     b.Id,
@@ -70,9 +77,10 @@ internal sealed class ListBookingsQueryHandler(
                     b.PassengerId,
                     b.TripId,
                     trip?.TripCode,
-                    route?.Code,
+                    route?.Code ?? (catStorage is not null ? $"{catStorage} PARK" : null),
                     vehicle?.Code.Value,
                     vehicle?.PlateNumber.Value,
+                    catStorage,
                     farePerSeatKobo,
                     b.PickupStopId,
                     b.DropoffStopId,
@@ -80,7 +88,9 @@ internal sealed class ListBookingsQueryHandler(
                     b.Status.ToStorageValue(),
                     b.RideCode,
                     b.DecisionReason,
-                    b.CreatedAtUtc);
+                    b.CreatedAtUtc,
+                    trip?.StartsAt,
+                    b.BoardingDeadlineUtc ?? trip?.StartsAt);
             })
             .ToList();
 

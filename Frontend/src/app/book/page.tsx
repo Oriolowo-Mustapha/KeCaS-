@@ -3,7 +3,7 @@ import styles from "@/components/app/framed-sheet.module.css";
 import { getRoutes } from "@/lib/server-data";
 import { BookingClient } from "./BookingClient";
 
-type Search = Promise<{ route?: string; seats?: string }>;
+type Search = Promise<{ vehicle?: string; route?: string; seats?: string; when?: string }>;
 
 export default function BookPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -14,7 +14,7 @@ export default function BookPage({ searchParams }: { searchParams: Search }) {
 }
 
 async function BookContent({ searchParams }: { searchParams: Search }) {
-  const [{ route, seats }, routes] = await Promise.all([
+  const [{ vehicle, route, seats, when }, routes] = await Promise.all([
     searchParams,
     getRoutes(),
   ]);
@@ -22,8 +22,10 @@ async function BookContent({ searchParams }: { searchParams: Search }) {
   return (
     <BookingClient
       routes={routes ?? []}
+      initialVehicle={vehicle}
       initialRoute={route}
       initialSeats={seats}
+      initialWhen={when}
     />
   );
 }

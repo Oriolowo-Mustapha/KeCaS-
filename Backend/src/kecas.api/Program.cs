@@ -26,6 +26,12 @@ if (args.Contains("seed"))
     return;
 }
 
+if (args.Contains("reset-data"))
+{
+    await DatabaseResetRunner.RunAsync();
+    return;
+}
+
 // NFR-05: rewrite legacy plaintext licence numbers as AES-256-GCM ciphertext.
 if (args.Contains("encrypt-licences"))
 {

@@ -20,8 +20,15 @@ internal sealed class ApproveFareCommandHandler(
             return Result.Failure(FareErrors.NotFound);
         }
 
-        var supersededFare = await fareRepository.FindPublishedForScopeAsync(
-            fare.RouteId, fare.FromZoneId, fare.ToZoneId, cancellationToken);
+        var isCategoryOnly = fare.RouteId is null
+            && fare.FromZoneId is null
+            && fare.ToZoneId is null
+            && fare.Category is not null;
+
+        var supersededFare = isCategoryOnly
+            ? await fareRepository.FindPublishedForCategoryAsync(fare.Category!.Value, cancellationToken)
+            : await fareRepository.FindPublishedForScopeAsync(
+                fare.RouteId, fare.FromZoneId, fare.ToZoneId, cancellationToken);
 
         // §5.3: supersede + publish in ONE transaction. The published-fare
         // unique index is checked per statement, so the supersede UPDATE must
