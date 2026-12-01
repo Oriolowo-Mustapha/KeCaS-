@@ -119,7 +119,7 @@ public static class TripEndpoints
                 ? Results.Ok(result.Value)
                 : TripEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireStaff()
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden);
@@ -139,7 +139,7 @@ public static class TripEndpoints
                 ? Results.Ok(result.Value)
                 : TripEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("DRIVER", "MANAGER", "ADMIN")
         .Produces<TripManifestResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)
@@ -205,7 +205,7 @@ public static class TripEndpoints
 
             return TripEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("DRIVER", "MANAGER", "ADMIN")
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)
@@ -234,7 +234,7 @@ public static class TripEndpoints
 
             return TripEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("DRIVER", "MANAGER", "ADMIN")
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
@@ -264,7 +264,7 @@ public static class TripEndpoints
 
             return TripEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("DRIVER", "MANAGER", "ADMIN")
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)

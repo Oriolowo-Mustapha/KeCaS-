@@ -37,7 +37,10 @@ import {
 import type { Route } from "@/lib/schemas";
 
 export default function DispatchPage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({
+    requiredAnyPermissions: ["trips:manage", "drivers:checkin"],
+    allowRoles: ["DRIVER"],
+  });
   const [tab, setTab] = useState<"trips" | "shifts">("trips");
   const [trips, setTrips] = useState<TripItem[]>([]);
   const [tripTotal, setTripTotal] = useState(0);

@@ -20,7 +20,7 @@ public sealed class CsrfMiddleware(RequestDelegate next)
 
     private static readonly string[] UnsafeMethods = ["POST", "PUT", "PATCH", "DELETE"];
 
-    private static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan Lifetime = TimeSpan.FromDays(3);
 
     public async Task InvokeAsync(HttpContext context)
     {

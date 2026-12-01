@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  dashboardPathFor,
   evaluatePassword,
+  isOperationsStaff,
+  isStaffRole,
   postAuthPath,
   validateSignUpInput,
 } from "../src/lib/auth-validation.ts";
@@ -48,10 +51,22 @@ test("validateSignUpInput validates all fields and confirmation match", () => {
   assert.ok(bad.errors.confirmPassword);
 });
 
-test("postAuthPath routes passengers and pre-selected bookings to /book, staff to /app", () => {
+test("postAuthPath separates passenger, driver, and operations dashboards", () => {
   assert.equal(postAuthPath(["PASSENGER"]), "/book");
   assert.equal(postAuthPath(["PASSENGER"], "KEKE-01", "2"), "/book?route=KEKE-01&seats=2");
-  assert.equal(postAuthPath(["DRIVER"]), "/app");
+  assert.equal(postAuthPath(["DRIVER"]), "/app/driver");
+  assert.equal(postAuthPath(["OPERATOR"]), "/app");
+  assert.equal(postAuthPath(["MANAGER"]), "/app");
   assert.equal(postAuthPath(["ADMIN"]), "/app");
-  assert.equal(postAuthPath(["ADMIN"], "CAB-02", "1"), "/book?route=CAB-02&seats=1");
+  assert.equal(postAuthPath(["ADMIN"], "CAB-02", "1"), "/app");
+});
+
+test("dashboardPathFor and role helpers classify staff vs passenger", () => {
+  assert.equal(isStaffRole(["PASSENGER"]), false);
+  assert.equal(isStaffRole(["DRIVER"]), true);
+  assert.equal(isOperationsStaff(["DRIVER"]), false);
+  assert.equal(isOperationsStaff(["OPERATOR"]), true);
+  assert.equal(dashboardPathFor(["PASSENGER"]), "/book");
+  assert.equal(dashboardPathFor(["DRIVER"]), "/app/driver");
+  assert.equal(dashboardPathFor(["MANAGER"]), "/app");
 });

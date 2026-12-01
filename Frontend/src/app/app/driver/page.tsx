@@ -29,7 +29,9 @@ import {
 } from "@/lib/app-api";
 
 export default function DriverConsolePage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({
+    requiredRoles: ["DRIVER"],
+  });
   const [openShift, setOpenShift] = useState<ShiftItem | null>(null);
   const [trips, setTrips] = useState<TripItem[]>([]);
   const [vehicles, setVehicles] = useState<VehicleItem[]>([]);

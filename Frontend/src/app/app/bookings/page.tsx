@@ -27,7 +27,9 @@ import {
 const PAGE_SIZE = 20;
 
 export default function BookingsPaymentsPage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({
+    requiredAnyPermissions: ["bookings:manage", "payments:record"],
+  });
   const [tab, setTab] = useState<"bookings" | "payments">("bookings");
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [bookingTotal, setBookingTotal] = useState(0);

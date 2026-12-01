@@ -11,4 +11,5 @@ public sealed record SessionPrincipal(
     string Email,
     string[] Roles,
     string[] Permissions,
-    string TokenHash);
+    string TokenHash,
+    DateTime ExpiresAtUtc);

@@ -108,21 +108,39 @@ export function validateSignUpInput(input: {
 }
 
 const STAFF_ROLES = ["ADMIN", "MANAGER", "OPERATOR", "DRIVER"];
+const OPERATIONS_ROLES = ["ADMIN", "MANAGER", "OPERATOR"];
+
+export function isStaffRole(roles: readonly string[]): boolean {
+  return roles.some((role) => STAFF_ROLES.includes(role.toUpperCase()));
+}
+
+export function isOperationsStaff(roles: readonly string[]): boolean {
+  return roles.some((role) => OPERATIONS_ROLES.includes(role.toUpperCase()));
+}
+
+export function dashboardPathFor(roles: readonly string[]): string {
+  if (isOperationsStaff(roles)) {
+    return "/app";
+  }
+  if (roles.some((role) => role.toUpperCase() === "DRIVER")) {
+    return "/app/driver";
+  }
+  return "/book";
+}
 
 export function postAuthPath(
   roles: readonly string[],
   route?: string,
   seats?: string,
 ): string {
+  if (isStaffRole(roles)) {
+    return dashboardPathFor(roles);
+  }
+
   const params = new URLSearchParams();
   if (route) params.set("route", route);
   if (seats) params.set("seats", seats);
   const qs = params.toString();
 
-  const isStaff = roles.some((role) => STAFF_ROLES.includes(role.toUpperCase()));
-  if (route || seats || !isStaff) {
-    return qs ? `/book?${qs}` : "/book";
-  }
-
-  return "/app";
+  return qs ? `/book?${qs}` : "/book";
 }

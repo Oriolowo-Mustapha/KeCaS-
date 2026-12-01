@@ -29,7 +29,9 @@ const ALL_ROLES = ["ADMIN", "MANAGER", "OPERATOR", "DRIVER", "PASSENGER"] as con
 const AUDIT_ENTITIES = ["", "user", "booking", "trip", "fare", "vehicle", "shift", "notice"] as const;
 
 export default function ReportsAuditPage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({
+    requiredAnyPermissions: ["reports:view", "users:manage"],
+  });
   const [tab, setTab] = useState<"reports" | "audit" | "users">("reports");
   const [tripsRpt, setTripsRpt] = useState<ReportTable | null>(null);
   const [fleetRpt, setFleetRpt] = useState<ReportTable | null>(null);

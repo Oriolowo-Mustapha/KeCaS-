@@ -1,0 +1,398 @@
+.page {
+  min-block-size: 100dvh;
+  padding-inline: var(--page-gutter);
+  padding-block-end: clamp(2.5rem, 5vw, 4rem);
+  background: var(--color-sand);
+  color: var(--color-forest);
+}
+
+.topBar {
+  inline-size: min(100%, var(--content-max));
+  min-block-size: 4.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin-inline: auto;
+  border-block-end: 1px solid var(--border);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex: 0 0 auto;
+  color: var(--color-forest);
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brand svg {
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.brand svg circle:last-child {
+  fill: var(--color-electric);
+  stroke: var(--color-electric);
+}
+
+.topLinks {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+
+.topLinks a {
+  min-block-size: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-control);
+  color: var(--color-forest);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition:
+    color var(--t-hover) ease,
+    background-color var(--t-hover) ease,
+    border-color var(--t-hover) ease,
+    text-decoration-color var(--t-hover) ease;
+}
+
+.topLinks a:hover {
+  color: var(--color-electric-ink);
+  text-decoration-color: currentColor;
+}
+
+.topLinks .activeLink {
+  font-weight: 600;
+  color: var(--color-electric-ink);
+  text-decoration-color: currentColor;
+}
+
+.topLinks .signInLink {
+  min-block-size: 2.35rem;
+  padding-inline: 0.9rem;
+  border: 1px solid var(--color-forest);
+  color: var(--color-forest);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.topLinks .signInLink:hover {
+  background: var(--color-forest);
+  color: var(--color-sand-light);
+}
+
+.container {
+  inline-size: min(100%, var(--content-max));
+  margin-inline: auto;
+  padding-block-start: clamp(1.75rem, 3.5vw, 2.75rem);
+}
+
+.board {
+  min-inline-size: 0;
+  padding: clamp(1.25rem, 2.8vw, 2rem);
+  border: 1px solid var(--color-forest);
+  border-radius: var(--radius-panel);
+  background: var(--color-forest);
+  color: var(--color-sand-light);
+}
+
+.boardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-block-end: 1.25rem;
+}
+
+.boardHead h1 {
+  color: var(--color-sand-light);
+  font-size: clamp(1.5rem, 2.6vw, 2.125rem);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.boardHead p {
+  margin-block-start: 0.375rem;
+  color: #d3ddce;
+  font-size: 0.9375rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-block-end: 1.25rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.filter {
+  min-block-size: 2.5rem;
+  padding-inline: 0.85rem;
+  border: 1px solid #66806d;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: #e3e9e0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition:
+    color var(--t-hover) ease,
+    background-color var(--t-hover) ease,
+    border-color var(--t-hover) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+.filter:hover {
+  border-color: var(--color-sand-light);
+  color: #fff;
+}
+
+.filter:active {
+  transform: scale(0.98);
+}
+
+.filterActive {
+  border-color: var(--color-electric);
+  background: var(--color-electric);
+  color: #fff;
+}
+
+.search {
+  flex: 1 1 16rem;
+  max-inline-size: 26rem;
+  min-block-size: 2.5rem;
+  padding-inline: 0.875rem;
+  border: 1px solid #66806d;
+  border-radius: var(--radius-control);
+  background: var(--color-forest-deep);
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+.search::placeholder {
+  color: #b7c7b0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  gap: 0.875rem;
+}
+
+.routeRow {
+  min-inline-size: 0;
+  display: grid;
+  align-content: space-between;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid #d5cbb4;
+  border-radius: var(--radius-row);
+  background: var(--color-sand-light);
+  color: var(--color-forest);
+  transition: border-color var(--t-hover) ease;
+}
+
+.routeRow:hover {
+  border-color: var(--color-electric);
+}
+
+.routeRowHead {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.routeIdentity {
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+
+.routeCode {
+  flex: 0 0 auto;
+  min-inline-size: 3.25rem;
+  padding: 0.25rem 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  color: var(--color-electric-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.routeName {
+  overflow-wrap: anywhere;
+  color: var(--color-forest);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.vehicleClass {
+  display: inline-block;
+  margin-block-start: 0.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.fareBlock {
+  flex: 0 0 auto;
+  display: grid;
+  justify-items: end;
+  gap: 0.125rem;
+  text-align: end;
+}
+
+.fare {
+  color: var(--color-forest);
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fareScope,
+.fareMissing {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.fareMissing {
+  color: var(--color-electric-ink);
+  font-weight: 500;
+}
+
+.routeRowFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block-start: 0.625rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.stopCount {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.rowBook {
+  min-block-size: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-inline: 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-electric);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    background-color var(--t-hover) ease,
+    transform var(--t-press) var(--ease-out);
+}
+
+.arrowIcon {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rowBook:hover {
+  background: var(--color-electric-ink);
+}
+
+.rowBook:active {
+  transform: scale(0.98);
+}
+
+.emptyState {
+  display: grid;
+  gap: 0.5rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid #496754;
+  border-radius: var(--radius-row);
+  background: var(--color-forest-deep);
+  color: var(--color-sand-light);
+}
+
+.emptyState h2 {
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.emptyState p {
+  color: #d3ddce;
+  font-size: 0.875rem;
+}
+
+.boardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-block-start: 1.125rem;
+  color: #d3ddce;
+  font-size: 0.8125rem;
+}
+
+.boardFoot a {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 38rem) {
+  .topBar {
+    align-items: start;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding-block: 0.625rem;
+  }
+
+  .topLinks {
+    inline-size: 100%;
+    flex-wrap: wrap;
+    justify-content: start;
+  }
+
+  .topLinks a {
+    padding-inline: 0.5rem;
+    font-size: 0.8125rem;
+  }
+
+  .search {
+    max-inline-size: none;
+  }
+}

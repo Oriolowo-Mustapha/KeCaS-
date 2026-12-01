@@ -58,4 +58,16 @@ public sealed class UserTests
         Assert.True(user.Activate().IsSuccess);
         Assert.Equal(UserStatus.Active, user.Status);
     }
+
+    [Fact]
+    public void Session_Create_PersistsForThreeDays()
+    {
+        var token = SessionToken.New();
+        var session = Session.Create(Guid.NewGuid(), token, Now);
+
+        Assert.Equal(Now.AddDays(3), session.ExpiresAtUtc);
+        Assert.Equal(Now.AddDays(3), session.IdleExpiresAtUtc);
+        Assert.True(session.IsAlive(Now.AddDays(2).AddHours(23)));
+        Assert.False(session.IsAlive(Now.AddDays(3).AddMinutes(1)));
+    }
 }

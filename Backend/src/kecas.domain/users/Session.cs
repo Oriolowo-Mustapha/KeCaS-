@@ -2,7 +2,7 @@ namespace kecas.domain.users;
 
 /// <summary>
 /// A database-backed signed-in session (design doc §8.2). Staff and passenger
-/// sessions expire after 8 hours idle or 24 hours total. Sessions live in the
+/// sessions expire after 3 days. Sessions live in the
 /// database and are deleted on deactivation; only the token hash is stored.
 /// </summary>
 public sealed class Session : Entity
@@ -34,17 +34,17 @@ public sealed class Session : Entity
 
     public DateTime CreatedAtUtc { get; private set; }
 
-    /// <summary>Hard ceiling: 24 hours from creation.</summary>
+    /// <summary>Hard ceiling: 3 days from creation.</summary>
     public DateTime ExpiresAtUtc { get; private set; }
 
-    /// <summary>Sliding ceiling: 8 hours since the last authenticated request.</summary>
+    /// <summary>Sliding ceiling: 3 days since the last authenticated request.</summary>
     public DateTime IdleExpiresAtUtc { get; private set; }
 
     public DateTime? RevokedAtUtc { get; private set; }
 
-    public static readonly TimeSpan TotalLifetime = TimeSpan.FromHours(24);
+    public static readonly TimeSpan TotalLifetime = TimeSpan.FromDays(3);
 
-    public static readonly TimeSpan IdleLifetime = TimeSpan.FromHours(8);
+    public static readonly TimeSpan IdleLifetime = TimeSpan.FromDays(3);
 
     public static Session Create(Guid userId, SessionToken token, DateTime nowUtc) => new(
         Guid.NewGuid(),

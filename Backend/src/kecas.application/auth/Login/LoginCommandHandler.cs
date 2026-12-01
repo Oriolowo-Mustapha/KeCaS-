@@ -50,7 +50,8 @@ internal sealed class LoginCommandHandler(
         }
 
         var token = SessionToken.New();
-        sessionRepository.Add(Session.Create(user.Id, token, now));
+        var session = Session.Create(user.Id, token, now);
+        sessionRepository.Add(session);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -60,6 +61,7 @@ internal sealed class LoginCommandHandler(
             user.Email.Value,
             [.. user.Roles.Select(r => r.Code)],
             [.. user.Roles.SelectMany(r => r.Permissions).Select(p => p.Code).Distinct().OrderBy(c => c)],
-            token.Raw));
+            token.Raw,
+            session.ExpiresAtUtc));
     }
 }

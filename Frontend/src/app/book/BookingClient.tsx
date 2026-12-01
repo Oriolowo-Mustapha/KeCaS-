@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app/AppShell";
 import { LiveBadge } from "@/components/app/LiveBadge";
 import { QrCodeSvg } from "@/components/QrCodeSvg";
 import { RouteSequence } from "@/components/RouteSequence";
 import { useTransitStream } from "@/components/app/useTransitStream";
+import { dashboardPathFor, isStaffRole } from "@/lib/auth-validation";
 import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
 import { buildBoardingPassPayload } from "@/lib/qr-svg";
 import styles from "@/components/app/framed-sheet.module.css";
@@ -58,6 +60,7 @@ function statusBadgeClass(status: string): string {
 }
 
 export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
+  const router = useRouter();
   const [user, setUser] = useState<UserSession | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [tab, setTab] = useState<"book" | "mine" | "feedback">("book");
@@ -114,6 +117,13 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
   useEffect(() => {
     getMe().then((res) => {
       if (res.ok) {
+        const hasPassengerRole = res.data.roles.some(
+          (r) => r.toUpperCase() === "PASSENGER",
+        );
+        if (isStaffRole(res.data.roles) && !hasPassengerRole) {
+          router.replace(dashboardPathFor(res.data.roles));
+          return;
+        }
         setUser(res.data);
         loadBookings();
       }
@@ -123,7 +133,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
       if (res.ok) setAvailability(res.data);
       setAvailabilityLoaded(true);
     });
-  }, [loadBookings]);
+  }, [loadBookings, router]);
 
   const selectedRoute = routes.find((r) => r.code === routeCode);
   const signedIn = user !== null;
@@ -265,13 +275,9 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
     setFbContact("");
   }
 
-  const isStaff = user?.roles.some((r) =>
-    ["ADMIN", "MANAGER", "OPERATOR", "DRIVER"].includes(r.toUpperCase()),
-  );
-
   const nav = [
-    { href: "/book", label: "Passenger desk" },
-    ...(isStaff ? [{ href: "/app", label: "Operations app" }] : []),
+    { href: "/book", label: "Passenger dashboard" },
+    { href: "/routes", label: "Route board" },
     { href: "/", label: "Public route board" },
   ];
 

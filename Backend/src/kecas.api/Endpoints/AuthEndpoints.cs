@@ -19,7 +19,7 @@ public static class AuthEndpoints
 {
     public const string CookieName = "kecas_session";
 
-    private static readonly TimeSpan CookieLifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(3);
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
@@ -50,6 +50,7 @@ public static class AuthEndpoints
                 email = user.Email,
                 roles = user.Roles,
                 permissions = user.Permissions,
+                expiresAtUtc = user.ExpiresAtUtc,
             });
         })
         .AllowAnonymous()
@@ -82,6 +83,7 @@ public static class AuthEndpoints
                 email = user.Email,
                 roles = user.Roles,
                 permissions = user.Permissions,
+                expiresAtUtc = user.ExpiresAtUtc,
             });
         })
         .AllowAnonymous()
@@ -119,6 +121,7 @@ public static class AuthEndpoints
                 email = principal.Email,
                 roles = principal.Roles,
                 permissions = principal.Permissions,
+                expiresAtUtc = principal.ExpiresAtUtc,
             });
         })
         .RequireSession()

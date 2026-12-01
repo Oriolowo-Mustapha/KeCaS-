@@ -1,6 +1,7 @@
 import { apiFetch, type ApiResult } from "./client-api";
 import { parsePublicRoutes } from "./public-routes";
 import { reportTableSchema, type ReportTable, type Route } from "./schemas";
+import { clearCachedSession, writeCachedSession } from "./session-cache";
 
 export interface UserSession {
   id: string;
@@ -8,6 +9,7 @@ export interface UserSession {
   email: string;
   roles: string[];
   permissions: string[];
+  expiresAtUtc?: string;
 }
 
 export interface Paged<T> {
@@ -294,29 +296,49 @@ export interface BachsCheckoutResponse {
 }
 
 // ── Auth ──
-export const register = (body: {
+export async function register(body: {
   fullName: string;
   email: string;
   password: string;
   phone?: string | null;
-}) =>
-  apiFetch<UserSession>("/api/v1/auth/register", {
+}): Promise<ApiResult<UserSession>> {
+  const res = await apiFetch<UserSession>("/api/v1/auth/register", {
     method: "POST",
     body,
     skipCsrf: true,
   });
+  if (res.ok) writeCachedSession(res.data);
+  return res;
+}
 
-export const login = (email: string, password: string) =>
-  apiFetch<UserSession>("/api/v1/auth/login", {
+export async function login(
+  email: string,
+  password: string,
+): Promise<ApiResult<UserSession>> {
+  const res = await apiFetch<UserSession>("/api/v1/auth/login", {
     method: "POST",
     body: { email, password },
     skipCsrf: true,
   });
+  if (res.ok) writeCachedSession(res.data);
+  return res;
+}
 
-export const logout = () =>
-  apiFetch<void>("/api/v1/auth/logout", { method: "POST" });
+export async function logout(): Promise<ApiResult<void>> {
+  const res = await apiFetch<void>("/api/v1/auth/logout", { method: "POST" });
+  clearCachedSession();
+  return res;
+}
 
-export const getMe = () => apiFetch<UserSession>("/api/v1/auth/me");
+export async function getMe(): Promise<ApiResult<UserSession>> {
+  const res = await apiFetch<UserSession>("/api/v1/auth/me");
+  if (res.ok) {
+    writeCachedSession(res.data);
+  } else if (res.status === 401) {
+    clearCachedSession();
+  }
+  return res;
+}
 
 export const changePassword = (currentPassword: string, newPassword: string) =>
   apiFetch<void>("/api/v1/auth/change-password", {

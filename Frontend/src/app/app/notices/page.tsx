@@ -18,7 +18,9 @@ import {
 } from "@/lib/app-api";
 
 export default function NoticesFeedbackPage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({
+    requiredAnyPermissions: ["trips:manage", "bookings:manage"],
+  });
   const [tab, setTab] = useState<"notices" | "feedback">("notices");
   const [notices, setNotices] = useState<NoticeAdminItem[]>([]);
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);

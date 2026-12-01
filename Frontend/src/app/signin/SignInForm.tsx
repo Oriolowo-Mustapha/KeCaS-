@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getMe, login } from "@/lib/app-api";
+import { postAuthPath } from "@/lib/auth-validation";
 import styles from "./signin.module.css";
 
 interface Props {
@@ -26,35 +27,17 @@ export function SignInForm({ route, seats }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const nextPath = useCallback(
-    (roles: string[]) => {
-      const params = new URLSearchParams();
-      if (route) params.set("route", route);
-      if (seats) params.set("seats", seats);
-      const qs = params.toString();
-
-      const isStaff = roles.some((r) =>
-        ["ADMIN", "MANAGER", "OPERATOR", "DRIVER"].includes(r.toUpperCase()),
-      );
-      if (route || seats || !isStaff) {
-        return qs ? `/book?${qs}` : "/book";
-      }
-      return "/app";
-    },
-    [route, seats],
-  );
-
   useEffect(() => {
     let active = true;
     getMe().then((res) => {
       if (active && res.ok) {
-        router.replace(nextPath(res.data.roles));
+        router.replace(postAuthPath(res.data.roles, route, seats));
       }
     });
     return () => {
       active = false;
     };
-  }, [nextPath, router]);
+  }, [route, seats, router]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -68,7 +51,7 @@ export function SignInForm({ route, seats }: Props) {
       return;
     }
 
-    router.push(nextPath(res.data.roles));
+    router.push(postAuthPath(res.data.roles, route, seats));
   }
 
   return (

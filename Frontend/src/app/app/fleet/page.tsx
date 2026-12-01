@@ -36,7 +36,15 @@ import {
 import { FUNAAB_STOPS, findShortestCampusRoute, type VehicleClass } from "@/lib/funaab-router";
 
 export default function FleetFaresPage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({
+    requiredAnyPermissions: [
+      "vehicles:view",
+      "vehicles:manage",
+      "fares:propose",
+      "fares:approve",
+      "network:manage",
+    ],
+  });
   const [tab, setTab] = useState<"vehicles" | "drivers" | "fares" | "routes">("vehicles");
   const [vehicles, setVehicles] = useState<VehicleItem[]>([]);
   const [drivers, setDrivers] = useState<DriverItem[]>([]);

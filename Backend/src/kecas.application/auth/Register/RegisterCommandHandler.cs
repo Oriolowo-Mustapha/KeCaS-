@@ -58,7 +58,8 @@ internal sealed class RegisterCommandHandler(
         userRepository.Add(user);
 
         var token = SessionToken.New();
-        sessionRepository.Add(Session.Create(user.Id, token, now));
+        var session = Session.Create(user.Id, token, now);
+        sessionRepository.Add(session);
 
         auditWriter.Append(
             user.Id,
@@ -82,6 +83,7 @@ internal sealed class RegisterCommandHandler(
             user.Email.Value,
             [.. user.Roles.Select(r => r.Code)],
             [.. user.Roles.SelectMany(r => r.Permissions).Select(p => p.Code).Distinct().OrderBy(c => c)],
-            token.Raw));
+            token.Raw,
+            session.ExpiresAtUtc));
     }
 }

@@ -5,4 +5,7 @@ namespace kecas.application.auth.CurrentUser;
 /// RequiredPermission is set, enforces the server-side permission check.
 /// Returns the signed-in user's identity for endpoint handlers to use.
 /// </summary>
-public sealed record ValidateSessionQuery(string? Token, string? RequiredPermission) : IQuery<SessionPrincipal>;
+public sealed record ValidateSessionQuery(
+    string? Token,
+    string? RequiredPermission,
+    string[]? AllowedRoles = null) : IQuery<SessionPrincipal>;

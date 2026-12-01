@@ -28,7 +28,7 @@ internal sealed class ValidateSessionQueryHandler(
             return Result.Failure<SessionPrincipal>(AuthErrors.SessionInvalid);
         }
 
-        // Sliding window: every authenticated request extends the 8h idle limit.
+        // Sliding window: every authenticated request extends the 3-day idle limit.
         session.Touch(now);
 
         var user = await userRepository.GetByIdAsync(session.UserId, cancellationToken);
@@ -45,6 +45,12 @@ internal sealed class ValidateSessionQueryHandler(
             return Result.Failure<SessionPrincipal>(AuthErrors.PermissionDenied);
         }
 
+        if (query.AllowedRoles is { Length: > 0 }
+            && !user.Roles.Any(r => query.AllowedRoles.Contains(r.Code, StringComparer.OrdinalIgnoreCase)))
+        {
+            return Result.Failure<SessionPrincipal>(AuthErrors.PermissionDenied);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(new SessionPrincipal(
@@ -53,6 +59,7 @@ internal sealed class ValidateSessionQueryHandler(
             user.Email.Value,
             [.. user.Roles.Select(r => r.Code)],
             [.. user.Roles.SelectMany(r => r.Permissions).Select(p => p.Code).Distinct().OrderBy(c => c)],
-            tokenResult.Value.Hash));
+            tokenResult.Value.Hash,
+            session.ExpiresAtUtc));
     }
 }

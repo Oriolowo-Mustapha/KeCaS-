@@ -23,7 +23,9 @@ import {
 import type { Route } from "@/lib/schemas";
 
 export default function AppOverviewPage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({
+    requiredRoles: ["ADMIN", "MANAGER", "OPERATOR"],
+  });
   const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
   const [publishedRoutes, setPublishedRoutes] = useState<Route[] | null>(null);
   const [trips, setTrips] = useState<TripItem[]>([]);

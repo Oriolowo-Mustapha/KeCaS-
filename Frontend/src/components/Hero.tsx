@@ -4,8 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { RouteSequence } from "@/components/RouteSequence";
 import { SplitFlapText } from "@/components/SplitFlapText";
+import { useAuthSession } from "@/components/useAuthSession";
 import { naira, type BoardRow } from "@/lib/schemas";
-import { filterBoardRows, type RouteBoardFilter } from "@/lib/route-board";
+import {
+  HERO_ROUTE_BOARD_LIMIT,
+  filterBoardRows,
+  previewBoardRows,
+  type RouteBoardFilter,
+} from "@/lib/route-board";
 import styles from "./hero.module.css";
 
 const FILTERS: ReadonlyArray<{
@@ -26,9 +32,13 @@ const WAYFINDING_BEACONS = [
 ];
 
 export function Hero({ rows }: { rows: BoardRow[] | null }) {
+  const { user, dashboardHref } = useAuthSession();
   const [filter, setFilter] = useState<RouteBoardFilter>("ALL");
   const filteredRows = rows === null ? null : filterBoardRows(rows, filter);
+  const visibleRows =
+    filteredRows === null ? null : previewBoardRows(filteredRows, HERO_ROUTE_BOARD_LIMIT);
   const activeFlap = FILTERS.find((item) => item.id === filter)?.flap ?? "ALL ROUTES";
+  const routesHref = filter === "ALL" ? "/routes" : `/routes?class=${filter}`;
 
   function selectRouteForBooking(code: string) {
     window.dispatchEvent(new CustomEvent("kecas:select-route", { detail: code }));
@@ -49,14 +59,22 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
           <span>KeCaS</span>
         </Link>
         <div className={styles.topLinks}>
-          <a href="#routes">Routes and fares</a>
+          <Link href="/routes">Route board</Link>
           <a href="#explore">Campus map</a>
           <a href="#verify">Vehicle check</a>
-          <Link href="/book">Passenger desk</Link>
-          <Link href="/signup">Sign up</Link>
-          <Link href="/signin" className={styles.signInLink}>
-            Sign in
-          </Link>
+          {user && dashboardHref ? (
+            <Link href={dashboardHref} className={styles.signInLink}>
+              Dashboard
+            </Link>
+          ) : (
+            <>
+              <Link href="/book">Passenger desk</Link>
+              <Link href="/signup">Sign up</Link>
+              <Link href="/signin" className={styles.signInLink}>
+                Sign in
+              </Link>
+            </>
+          )}
         </div>
       </nav>
 
@@ -131,7 +149,7 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
             </div>
           ) : null}
 
-          {filteredRows === null ? (
+          {visibleRows === null || filteredRows === null ? (
             <div className={styles.emptyState} role="status">
               <div className={styles.emptyHead}>
                 <h3>Route information is being updated</h3>
@@ -147,14 +165,14 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
                 ))}
               </div>
             </div>
-          ) : filteredRows.length === 0 ? (
+          ) : visibleRows.length === 0 ? (
             <div className={styles.emptyState} role="status">
               <h3>No routes are posted in this class</h3>
               <p>Choose another vehicle class or check with the rank.</p>
             </div>
           ) : (
             <div className={styles.rows}>
-              {filteredRows.map((row) => (
+              {visibleRows.map((row) => (
                 <RouteBoardRow
                   key={row.route.code}
                   row={row}
@@ -166,11 +184,15 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
 
           <div className={styles.boardFoot}>
             <span>
-              {filteredRows === null
+              {filteredRows === null || visibleRows === null
                 ? "FUNAAB rank dispatch · awaiting live feed"
-                : `${filteredRows.length} route${filteredRows.length === 1 ? "" : "s"} in this view`}
+                : filteredRows.length > visibleRows.length
+                  ? `Showing ${visibleRows.length} of ${filteredRows.length} live routes`
+                  : `${filteredRows.length} live route${filteredRows.length === 1 ? "" : "s"} in this view`}
             </span>
-            <Link href="/book">Passenger booking desk</Link>
+            <Link href={routesHref} className={styles.viewAllLink}>
+              View all routes →
+            </Link>
           </div>
         </section>
       </div>

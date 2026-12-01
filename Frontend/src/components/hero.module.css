@@ -506,6 +506,10 @@
   text-underline-offset: 0.2em;
 }
 
+.viewAllLink {
+  font-weight: 600;
+}
+
 @media (max-width: 58rem) {
   .heroGrid {
     grid-template-columns: minmax(0, 1fr);

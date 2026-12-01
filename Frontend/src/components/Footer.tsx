@@ -1,7 +1,12 @@
+"use client";
+
 import Link from "next/link";
+import { useAuthSession } from "@/components/useAuthSession";
 import styles from "./footer.module.css";
 
 export function Footer() {
+  const { user, dashboardHref } = useAuthSession();
+
   return (
     <footer className={styles.footer} aria-label="About KeCaS">
       <div className={styles.cols}>
@@ -24,13 +29,19 @@ export function Footer() {
 
         <nav className={styles.footerNav} aria-label="Footer navigation">
           <h2>Go to</h2>
-          <a href="#routes">Routes and fares</a>
-          <a href="#verify">Check a vehicle</a>
-          <a href="#notices">Service notices</a>
-          <a href="#book">Request a seat</a>
-          <Link href="/book">Passenger desk</Link>
-          <Link href="/signup">Create account</Link>
-          <Link href="/signin">Sign in</Link>
+          <Link href="/routes">Route board</Link>
+          <Link href="/#verify">Check a vehicle</Link>
+          <Link href="/#notices">Service notices</Link>
+          <Link href="/#book">Request a seat</Link>
+          {user && dashboardHref ? (
+            <Link href={dashboardHref}>Dashboard</Link>
+          ) : (
+            <>
+              <Link href="/book">Passenger desk</Link>
+              <Link href="/signup">Create account</Link>
+              <Link href="/signin">Sign in</Link>
+            </>
+          )}
         </nav>
 
         <section className={styles.dataNote}>

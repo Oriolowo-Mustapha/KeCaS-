@@ -7,7 +7,7 @@ import styles from "@/components/app/framed-sheet.module.css";
 import { changePassword } from "@/lib/app-api";
 
 export default function AccountPage() {
-  const { user, loading, nav } = useStaffSession();
+  const { user, loading, nav } = useStaffSession({ allowPassenger: true });
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);

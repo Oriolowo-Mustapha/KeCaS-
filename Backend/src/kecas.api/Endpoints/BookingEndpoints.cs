@@ -39,7 +39,7 @@ public static class BookingEndpoints
             var result = await sender.Send(new ListBookableTripsQuery(routeCode), cancellationToken);
             return result.IsSuccess ? Results.Ok(result.Value) : ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("PASSENGER")
         .Produces<IReadOnlyList<BookableTripItem>>();
 
         // Auto-assign the next available scheduled ride on a route for a boarding passenger.
@@ -69,7 +69,7 @@ public static class BookingEndpoints
 
             return BookingEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("PASSENGER")
         .Produces<AutoAssignBookingResult>(StatusCodes.Status201Created)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
@@ -102,7 +102,7 @@ public static class BookingEndpoints
 
             return BookingEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("PASSENGER")
         .Produces(StatusCodes.Status201Created)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
@@ -157,7 +157,7 @@ public static class BookingEndpoints
                 ? Results.Ok(result.Value)
                 : BookingEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("PASSENGER")
         .Produces(StatusCodes.Status200OK);
 
         // Driver or bookings:manage staff verifies a ride code / QR payload and optionally boards.
@@ -190,7 +190,7 @@ public static class BookingEndpoints
 
             return BookingEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireStaff()
         .Produces<VerifyRideCodeResponse>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .ProducesProblem(StatusCodes.Status404NotFound)

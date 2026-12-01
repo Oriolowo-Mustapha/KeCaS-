@@ -77,7 +77,7 @@ public static class EventEndpoints
                 await enumerator.DisposeAsync();
             }
         })
-        .AllowAnonymous()
+        .RequireSession()
         .WithTags("Events");
 
         return app;

@@ -40,7 +40,7 @@ public static class ShiftEndpoints
                 ? Results.Created($"/api/v1/shifts/{result.Value}", new { id = result.Value })
                 : ShiftEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireStaff()
         .Produces(StatusCodes.Status201Created)
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
@@ -67,7 +67,7 @@ public static class ShiftEndpoints
                 ? Results.Ok(result.Value)
                 : ShiftEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireStaff()
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized);
 
@@ -87,7 +87,7 @@ public static class ShiftEndpoints
                 ? Results.NoContent()
                 : ShiftEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireStaff()
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)

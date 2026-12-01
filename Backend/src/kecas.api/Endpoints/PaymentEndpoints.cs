@@ -98,7 +98,7 @@ public static class PaymentEndpoints
                 ? Results.Ok(result.Value)
                 : PaymentEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("PASSENGER")
         .Produces<IReadOnlyList<MyPaymentItem>>(StatusCodes.Status200OK);
 
         // Initiate a Bachs hosted checkout session for a passenger booking.
@@ -120,7 +120,7 @@ public static class PaymentEndpoints
                 ? Results.Ok(result.Value)
                 : PaymentEndpoints.ErrorToProblem(result.Error);
         })
-        .RequireSession()
+        .RequireRole("PASSENGER")
         .Produces<CreateBachsCheckoutResponse>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .ProducesProblem(StatusCodes.Status404NotFound)
@@ -226,7 +226,7 @@ public static class PaymentEndpoints
 
             return Results.NotFound();
         })
-        .RequireSession()
+        .RequireRole("PASSENGER")
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status404NotFound);
 

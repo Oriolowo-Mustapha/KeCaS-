@@ -10,4 +10,5 @@ public sealed record LoginResponse(
     string Email,
     string[] Roles,
     string[] Permissions,
-    string Token);
+    string Token,
+    DateTime ExpiresAtUtc);

@@ -10,7 +10,7 @@ using MediatR;
 /// ever runs, and stores the user's identity in HttpContext.Items for
 /// handlers that need it (logout, change-password).
 /// </summary>
-internal sealed class RequirePermissionFilter(string? requiredPermission) : IEndpointFilter
+internal sealed class RequirePermissionFilter(string? requiredPermission, string[]? allowedRoles = null) : IEndpointFilter
 {
     public const string PrincipalKey = "kecas.user";
 
@@ -27,7 +27,7 @@ internal sealed class RequirePermissionFilter(string? requiredPermission) : IEnd
 
         var sender = http.RequestServices.GetRequiredService<ISender>();
         var result = await sender.Send(
-            new ValidateSessionQuery(token, requiredPermission),
+            new ValidateSessionQuery(token, requiredPermission, allowedRoles),
             http.RequestAborted);
 
         if (result.IsFailure)
@@ -48,6 +48,14 @@ public static class RequirePermissionExtensions
     /// <summary>Only signed-in users holding the permission may proceed.</summary>
     public static RouteHandlerBuilder RequirePermission(this RouteHandlerBuilder builder, string permission) =>
         builder.AddEndpointFilter(new RequirePermissionFilter(permission));
+
+    /// <summary>Only signed-in users holding one of the allowed roles may proceed.</summary>
+    public static RouteHandlerBuilder RequireRole(this RouteHandlerBuilder builder, params string[] allowedRoles) =>
+        builder.AddEndpointFilter(new RequirePermissionFilter(null, allowedRoles));
+
+    /// <summary>Only signed-in staff (ADMIN, MANAGER, OPERATOR, DRIVER) may proceed.</summary>
+    public static RouteHandlerBuilder RequireStaff(this RouteHandlerBuilder builder) =>
+        builder.RequireRole("ADMIN", "MANAGER", "OPERATOR", "DRIVER");
 
     /// <summary>Any signed-in user may proceed.</summary>
     public static RouteHandlerBuilder RequireSession(this RouteHandlerBuilder builder) =>
