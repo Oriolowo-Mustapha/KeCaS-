@@ -15,7 +15,11 @@ import {
  * renders. A failed or unexpected response returns null and the section
  * shows its honest empty state; the page never renders unvalidated data.
  */
-const base = process.env.API_URL ?? "http://localhost:5118";
+const base = (
+  process.env.API_URL ??
+  process.env.NEXT_PUBLIC_API_URL ??
+  "http://localhost:5118"
+).replace(/\/+$/, "");
 
 async function getJson<T>(
   path: string,

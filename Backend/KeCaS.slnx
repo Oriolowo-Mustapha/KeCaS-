@@ -5,4 +5,7 @@
     <Project Path="src/kecas.domain/kecas.domain.csproj" />
     <Project Path="src/kecas.infrastructure/kecas.infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/kecas.tests/kecas.tests.csproj" />
+  </Folder>
 </Solution>

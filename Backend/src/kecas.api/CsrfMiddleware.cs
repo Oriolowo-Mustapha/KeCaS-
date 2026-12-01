@@ -82,11 +82,16 @@ public sealed class CsrfMiddleware(RequestDelegate next)
     /// <summary>Rotates the token on login so it is bound to the new session.</summary>
     public static void AppendTokenCookie(HttpContext context, string token)
     {
+        var crossSite = context.RequestServices
+            .GetRequiredService<IConfiguration>()
+            .GetValue<bool>("Auth:CrossSiteCookies");
+        var isHttps = context.Request.IsHttps;
+
         context.Response.Cookies.Append(CookieName, token, new CookieOptions
         {
             HttpOnly = false, // the SPA reads the cookie to send the header
-            SameSite = SameSiteMode.Lax,
-            Secure = context.Request.IsHttps,
+            SameSite = crossSite && isHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            Secure = isHttps,
             MaxAge = Lifetime,
             Path = "/",
             IsEssential = true,

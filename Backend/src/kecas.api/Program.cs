@@ -7,8 +7,9 @@ using kecas.application;
 using kecas.infrastructure;
 using kecas.infrastructure.Configuration;
 using kecas.infrastructure.Seeding;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Events;
@@ -40,6 +41,19 @@ if (args.Contains("check-licences"))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+
+var portEnv = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(portEnv) && int.TryParse(portEnv, out var port))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // §11.4: structured logs with request IDs; no sensitive values in logs.
 Log.Logger = new LoggerConfiguration()
@@ -101,6 +115,15 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromHours(1),
                 QueueLimit = 0,
             }));
+    options.AddPolicy("auth-login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+            }));
     options.OnRejected = async (rejectContext, cancellationToken) =>
     {
         rejectContext.HttpContext.Response.StatusCode =
@@ -137,16 +160,32 @@ builder.Services.AddOutputCache(options =>
 // development) and must carry the session + CSRF cookies, so the configured
 // origin is allowed with credentials. Set Cors__WebOrigin in the .env file
 // (e.g. the deployed site's URL); localhost:3000 is the development default.
-var webOrigin = builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:3000";
+var webOrigins = (builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:3000")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
-        policy.WithOrigins(webOrigin)
+        policy.WithOrigins(webOrigins)
             .AllowCredentials()
             .AllowAnyHeader()
             .AllowAnyMethod()));
 
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+    context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (!app.Environment.IsDevelopment() && context.Request.IsHttps)
+    {
+        context.Response.Headers.TryAdd("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+
+    await next();
+});
 
 app.UseSerilogRequestLogging();
 
@@ -155,7 +194,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("   ", "KeCaS API v1");
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "KeCaS API v1");
         options.DocumentTitle = "KeCaS API";
     });
 }

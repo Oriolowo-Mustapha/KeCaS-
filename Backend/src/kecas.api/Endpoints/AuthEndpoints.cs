@@ -83,6 +83,7 @@ public static class AuthEndpoints
             });
         })
         .AllowAnonymous()
+        .RequireRateLimiting("auth-login")
         .Produces(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status429TooManyRequests);
@@ -96,7 +97,7 @@ public static class AuthEndpoints
             var result = await sender.Send(
                 new LogoutCommand(principal.Id, principal.TokenHash), cancellationToken);
 
-            http.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
+            http.Response.Cookies.Delete(CookieName, BuildSessionCookieOptions(http));
 
             return result.IsSuccess
                 ? Results.NoContent()
@@ -153,19 +154,31 @@ public static class AuthEndpoints
         return app;
     }
 
-    private static void SetSessionCookies(HttpContext http, string token)
+    private static CookieOptions BuildSessionCookieOptions(HttpContext http, TimeSpan? maxAge = null)
     {
-        http.Response.Cookies.Append(CookieName, token, new CookieOptions
+        var crossSite = http.RequestServices
+            .GetRequiredService<IConfiguration>()
+            .GetValue<bool>("Auth:CrossSiteCookies");
+        var isHttps = http.Request.IsHttps;
+
+        return new CookieOptions
         {
             HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            // Secure when served over HTTPS (Caddy in deployment); relaxed
-            // over plain HTTP so localhost testing with cookies works.
-            Secure = http.Request.IsHttps,
-            MaxAge = CookieLifetime,
+            SameSite = crossSite && isHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            // Secure when served over HTTPS; relaxed over plain HTTP for localhost.
+            Secure = isHttps,
+            MaxAge = maxAge,
             Path = "/",
             IsEssential = true,
-        });
+        };
+    }
+
+    private static void SetSessionCookies(HttpContext http, string token)
+    {
+        http.Response.Cookies.Append(
+            CookieName,
+            token,
+            BuildSessionCookieOptions(http, CookieLifetime));
 
         // §8.2: the CSRF token is per-session — rotate it on sign-in or sign-up.
         CsrfMiddleware.AppendTokenCookie(
