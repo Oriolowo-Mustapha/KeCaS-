@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getFares, getRoutes } from "@/lib/server-data";
 import type { RouteBoardFilter } from "@/lib/route-board";
 import { boardRows } from "@/lib/schemas";
 import { RouteBoardClient } from "./RouteBoardClient";
+import styles from "./routes.module.css";
 
 export const metadata: Metadata = {
   title: "Route board · KeCaS",
@@ -20,7 +22,15 @@ function parseClassFilter(raw?: string): RouteBoardFilter {
   return "ALL";
 }
 
-export default async function RoutesPage({ searchParams }: { searchParams: Search }) {
+export default function RoutesPage({ searchParams }: { searchParams: Search }) {
+  return (
+    <Suspense fallback={<div className={styles.page} role="status">Loading route board…</div>}>
+      <RoutesContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function RoutesContent({ searchParams }: { searchParams: Search }) {
   const [{ class: classParam, q }, routes, fares] = await Promise.all([
     searchParams,
     getRoutes(),
