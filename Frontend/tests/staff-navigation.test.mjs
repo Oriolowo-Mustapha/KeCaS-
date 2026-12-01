@@ -26,7 +26,6 @@ test("manager sees operations pages but not user administration", () => {
       "Fleet & fares",
       "Notices & feedback",
       "Reports & audit",
-      "Passenger desk",
     ],
   );
 });
@@ -46,18 +45,17 @@ test("operator sees fleet, check-in, payments, and reports without privileged pa
       "Bookings & payments",
       "Fleet & fares",
       "Reports & audit",
-      "Passenger desk",
     ],
   );
 });
 
 test("driver without management permissions gets self-service navigation only", () => {
-  assert.deepEqual(labels([]), ["Overview", "Trips & shifts", "Passenger desk"]);
+  assert.deepEqual(labels([]), ["Overview", "Trips & shifts"]);
 });
 
 test("driver role includes dedicated Driver console link", () => {
   assert.deepEqual(
     staffNavigationFor([], ["DRIVER"]).map((item) => item.label),
-    ["Overview", "Driver console", "Trips & shifts", "Passenger desk"],
+    ["Overview", "Driver console", "Trips & shifts"],
   );
 });

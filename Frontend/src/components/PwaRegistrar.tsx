@@ -1,16 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+function subscribeOnline(callback: () => void) {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+}
+
 export function PwaRegistrar() {
-  const [online, setOnline] = useState(() =>
-    typeof navigator === "undefined" ? true : navigator.onLine,
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
   );
+  const [offlineDismissed, setOfflineDismissed] = useState(false);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
@@ -19,20 +31,17 @@ export function PwaRegistrar() {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
 
-    const onOnline = () => setOnline(true);
-    const onOffline = () => setOnline(false);
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       setInstallEvent(e as BeforeInstallPromptEvent);
     };
+    const onOnline = () => setOfflineDismissed(false);
 
     window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
 
     return () => {
       window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
     };
   }, []);
@@ -48,21 +57,39 @@ export function PwaRegistrar() {
 
   return (
     <>
-      {!online ? (
+      {!online && !offlineDismissed ? (
         <div
           role="status"
           style={{
             position: "fixed",
-            zIndex: 50,
-            inset: "0 0 auto 0",
-            padding: "0.45rem 1rem",
+            zIndex: 45,
+            left: "1rem",
+            bottom: "4.5rem",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            padding: "0.5rem 0.875rem",
+            borderRadius: "999px",
             background: "#805512",
             color: "#ffffff",
+            boxShadow: "0 8px 20px rgb(16 43 33 / 24%)",
             fontSize: "0.8125rem",
-            textAlign: "center",
           }}
         >
-          Offline mode — showing cached routes and fares
+          <span>Offline mode — showing cached routes and fares</span>
+          <button
+            type="button"
+            aria-label="Dismiss offline notice"
+            onClick={() => setOfflineDismissed(true)}
+            style={{
+              border: 0,
+              background: "transparent",
+              color: "#fef3c7",
+              cursor: "pointer",
+            }}
+          >
+            ✕
+          </button>
         </div>
       ) : null}
 

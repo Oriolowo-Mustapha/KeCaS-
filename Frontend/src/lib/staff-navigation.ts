@@ -32,6 +32,5 @@ export function staffNavigationFor(
     ...(access.canViewReports || access.canManageUsers
       ? [{ href: "/app/reports", label: "Reports & audit" }]
       : []),
-    { href: "/book", label: "Passenger desk" },
   ];
 }

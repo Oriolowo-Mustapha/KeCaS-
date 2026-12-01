@@ -30,6 +30,10 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
                 "ck_trips_cancel_reason",
                 "(status = 'CANCELLED' AND cancel_reason IS NOT NULL) "
                 + "OR (status <> 'CANCELLED' AND cancel_reason IS NULL)");
+
+            table.HasCheckConstraint(
+                "ck_trips_fare_positive",
+                "fare_kobo IS NULL OR fare_kobo > 0");
         });
 
         builder.HasKey(t => t.Id);
@@ -86,6 +90,9 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
 
         builder.Property(t => t.CancelReason)
             .HasMaxLength(500);
+
+        builder.Property(t => t.FareKobo)
+            .HasColumnName("fare_kobo");
 
         // Concurrency token for two-session edits (§4.2, 409 on staleness).
         builder.Property(t => t.RowVersion)

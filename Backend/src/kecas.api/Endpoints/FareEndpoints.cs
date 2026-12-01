@@ -46,6 +46,7 @@ public static class FareEndpoints
             CancellationToken cancellationToken) =>
         {
             var actor = RequirePermissionFilter.Principal(http);
+            var canApprove = actor.Permissions.Contains("fares:approve");
             var result = await sender.Send(
                 new CreateFareCommand(
                     actor.Id,
@@ -54,7 +55,9 @@ public static class FareEndpoints
                     request.FromZoneId,
                     request.ToZoneId,
                     request.AmountKobo,
-                    request.EffectiveFrom),
+                    request.EffectiveFrom,
+                    request.PublishImmediately,
+                    canApprove),
                 cancellationToken);
 
             return result.IsSuccess
@@ -133,4 +136,5 @@ public sealed record CreateFareRequest(
     Guid? FromZoneId,
     Guid? ToZoneId,
     int AmountKobo,
-    DateOnly EffectiveFrom);
+    DateOnly EffectiveFrom,
+    bool PublishImmediately = false);

@@ -57,4 +57,8 @@ public static class TripErrors
     public static readonly Error NotEditable = new(
         "Trip.NotEditable",
         "Only scheduled trips can be edited.");
+
+    public static readonly Error FareInvalid = new(
+        "Trip.FareInvalid",
+        "Trip fare must be greater than zero.");
 }

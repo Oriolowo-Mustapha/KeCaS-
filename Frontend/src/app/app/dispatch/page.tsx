@@ -16,6 +16,7 @@ import {
   completeTrip,
   createTrip,
   formatDateTime,
+  formatNaira,
   getPublicRoutes,
   listDrivers,
   listMyTrips,
@@ -25,6 +26,7 @@ import {
   listTrips,
   listVehicles,
   startTrip,
+  updateTrip,
   type DriverItem,
   type RouteAdminItem,
   type ShiftItem,
@@ -57,6 +59,12 @@ export default function DispatchPage() {
   const [driverId, setDriverId] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
+  const [fareNaira, setFareNaira] = useState("150");
+  const [priceModal, setPriceModal] = useState<{
+    tripId: string;
+    tripCode: string;
+    fareNaira: string;
+  } | null>(null);
 
   // Check-in form
   const [shiftVehicleId, setShiftVehicleId] = useState("");
@@ -69,6 +77,15 @@ export default function DispatchPage() {
   const canViewVehicles = access.canViewVehicles;
   const canViewDrivers = access.canViewDrivers;
   const canManageNetwork = access.canManageNetwork;
+
+  const selectedRoute = routes.find((r) => r.id === routeId);
+  const matchingActiveVehicles = vehicles.filter(
+    (v) =>
+      v.status === "ACTIVE" &&
+      (!selectedRoute || v.category.toUpperCase() === selectedRoute.category.toUpperCase()),
+  );
+  const selectableVehicles = matchingActiveVehicles.length > 0 ? matchingActiveVehicles : vehicles;
+  const selectableDrivers = drivers.filter((d) => d.status === "ACTIVE");
 
   const activeRoute =
     publishedRoutes?.find((route) => route.code === trips[0]?.routeCode) ??
@@ -105,6 +122,17 @@ export default function DispatchPage() {
   useEffect(() => {
     if (!user) return;
     let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      const toLocalInput = (d: Date) => {
+        const pad = (n: number) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      };
+      const start = new Date(Date.now() + 5 * 60 * 1000);
+      const end = new Date(Date.now() + 35 * 60 * 1000);
+      setStartsAt((prev) => prev || toLocalInput(start));
+      setEndsAt((prev) => prev || toLocalInput(end));
+    });
     const statusParam = tripStatusFilter || undefined;
     getPublicRoutes().then((result) => {
       if (active) setPublishedRoutes(result.ok ? result.data : []);
@@ -177,6 +205,7 @@ export default function DispatchPage() {
   async function onCreateTrip(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
+    const parsedFare = fareNaira.trim() ? Math.round(Number(fareNaira) * 100) : null;
     const res = await createTrip({
       routeId,
       vehicleId,
@@ -184,12 +213,28 @@ export default function DispatchPage() {
       startsAtUtc: new Date(startsAt).toISOString(),
       endsAtUtc: new Date(endsAt).toISOString(),
       source: "SCHEDULED",
+      fareKobo: parsedFare && parsedFare > 0 ? parsedFare : null,
     });
     if (!res.ok) {
       setMsg({ kind: "err", text: res.message });
       return;
     }
     setMsg({ kind: "ok", text: "Trip scheduled." });
+    refresh();
+  }
+
+  async function onSaveTripPrice(e: FormEvent) {
+    e.preventDefault();
+    if (!priceModal) return;
+    setMsg(null);
+    const kobo = Math.round(Number(priceModal.fareNaira) * 100);
+    const res = await updateTrip(priceModal.tripId, { fareKobo: kobo });
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: `Updated price for ${priceModal.tripCode}.` });
+    setPriceModal(null);
     refresh();
   }
 
@@ -319,9 +364,9 @@ export default function DispatchPage() {
                       onChange={(e) => setVehicleId(e.target.value)}
                       required
                     >
-                      {vehicles.map((v) => (
+                      {selectableVehicles.map((v) => (
                         <option key={v.id} value={v.id}>
-                          {v.code} · {v.plateNumber}
+                          {v.code} · {v.plateNumber} · {v.capacity} seats
                         </option>
                       ))}
                     </select>
@@ -334,12 +379,24 @@ export default function DispatchPage() {
                       onChange={(e) => setDriverId(e.target.value)}
                       required
                     >
-                      {drivers.map((d) => (
+                      {(selectableDrivers.length > 0 ? selectableDrivers : drivers).map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.licenceMasked} ({d.status})
                         </option>
                       ))}
                     </select>
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Trip price per seat (₦)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      className={styles.input}
+                      value={fareNaira}
+                      onChange={(e) => setFareNaira(e.target.value)}
+                      placeholder="150"
+                      required
+                    />
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label}>Starts</label>
@@ -400,6 +457,8 @@ export default function DispatchPage() {
                       <th>Trip</th>
                       <th>Route</th>
                       <th>Vehicle</th>
+                      <th className={styles.num}>Price</th>
+                      <th className={styles.num}>Seats</th>
                       <th>Status</th>
                       <th>Window</th>
                       <th>Actions</th>
@@ -410,7 +469,15 @@ export default function DispatchPage() {
                       <tr key={t.id}>
                         <td className={styles.mono}>{t.tripCode}</td>
                         <td>{t.routeCode}</td>
-                        <td className={styles.mono}>{t.vehicleCode ?? "—"}</td>
+                        <td className={styles.mono}>
+                          {t.vehicleCode ? `${t.vehicleCode}${t.vehiclePlate ? ` · ${t.vehiclePlate}` : ""}` : "—"}
+                        </td>
+                        <td className={styles.num}>
+                          {t.fareKobo ? formatNaira(t.fareKobo) : "Route fare"}
+                        </td>
+                        <td className={styles.num}>
+                          {t.confirmedSeats}/{t.vehicleCapacity ?? "—"}
+                        </td>
                         <td>
                           <span className={styles.badge}>{t.status}</span>
                         </td>
@@ -426,6 +493,21 @@ export default function DispatchPage() {
                                 onClick={() => onTripAction("start", t.id)}
                               >
                                 Start
+                              </button>
+                            ) : null}
+                            {canManageTrips && t.status === "SCHEDULED" ? (
+                              <button
+                                type="button"
+                                className={styles.btnSecondary}
+                                onClick={() =>
+                                  setPriceModal({
+                                    tripId: t.id,
+                                    tripCode: t.tripCode,
+                                    fareNaira: t.fareKobo ? String(Math.round(t.fareKobo / 100)) : "150",
+                                  })
+                                }
+                              >
+                                Set price
                               </button>
                             ) : null}
                             {t.status === "IN_PROGRESS" ? (
@@ -462,6 +544,49 @@ export default function DispatchPage() {
               onPageChange={setTripPage}
             />
           </div>
+
+          {priceModal ? (
+            <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-labelledby="trip-price-modal-title">
+              <div className={styles.modalCard}>
+                <div className={styles.cardTitle}>
+                  <h2 id="trip-price-modal-title">Set trip price</h2>
+                </div>
+                <p className={styles.pageSub}>
+                  Trip <span className={styles.mono}>{priceModal.tripCode}</span>
+                </p>
+                <form onSubmit={onSaveTripPrice}>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="trip-price-input">
+                      Price per seat (₦)
+                    </label>
+                    <input
+                      id="trip-price-input"
+                      type="number"
+                      min={10}
+                      className={styles.input}
+                      value={priceModal.fareNaira}
+                      onChange={(e) =>
+                        setPriceModal((m) => (m ? { ...m, fareNaira: e.target.value } : null))
+                      }
+                      required
+                    />
+                  </div>
+                  <div className={styles.formActions}>
+                    <button type="submit" className={styles.btnPrimary}>
+                      Save price
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={() => setPriceModal(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          ) : null}
         </>
       ) : (
         <>

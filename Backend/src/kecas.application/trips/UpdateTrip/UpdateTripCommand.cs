@@ -12,4 +12,5 @@ public sealed record UpdateTripCommand(
     Guid? RouteId,
     Guid? VehicleId,
     Guid? DriverId,
-    long? RowVersion) : ICommand;
+    long? RowVersion,
+    int? FareKobo = null) : ICommand;

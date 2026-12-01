@@ -41,6 +41,7 @@ internal sealed class UpdateTripCommandHandler(
             routeId = trip.RouteId,
             vehicleId = trip.VehicleId,
             driverId = trip.DriverId,
+            fareKobo = trip.FareKobo,
         });
 
         // §7.3 step 1: route ACTIVE when changed.
@@ -90,7 +91,7 @@ internal sealed class UpdateTripCommandHandler(
         }
 
         var rescheduleResult = trip.Reschedule(
-            command.StartsAtUtc, command.EndsAtUtc, command.RouteId, command.VehicleId, command.DriverId);
+            command.StartsAtUtc, command.EndsAtUtc, command.RouteId, command.VehicleId, command.DriverId, command.FareKobo);
         if (rescheduleResult.IsFailure)
         {
             return rescheduleResult;
@@ -118,6 +119,7 @@ internal sealed class UpdateTripCommandHandler(
                 routeId = trip.RouteId,
                 vehicleId = trip.VehicleId,
                 driverId = trip.DriverId,
+                fareKobo = trip.FareKobo,
             }));
 
         await unitOfWork.SaveChangesAsync(cancellationToken);

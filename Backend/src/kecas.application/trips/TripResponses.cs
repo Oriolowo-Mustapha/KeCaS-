@@ -11,12 +11,16 @@ public sealed record TripListItem(
     string RouteCode,
     Guid? VehicleId,
     string? VehicleCode,
+    string? VehiclePlate,
+    int? VehicleCapacity,
+    int ConfirmedSeats,
     Guid? DriverId,
     string Source,
     string Status,
     DateTime StartsAtUtc,
     DateTime EndsAtUtc,
-    string? CancelReason);
+    string? CancelReason,
+    int? FareKobo);
 
 public sealed record ListTripsResponse(IReadOnlyList<TripListItem> Items, int Page, int PageSize, int Total);
 
@@ -26,10 +30,12 @@ public static class TripMapper
     public static TripListItem ToListItem(
         Trip trip,
         IReadOnlyDictionary<Guid, Route> routeById,
-        IReadOnlyDictionary<Guid, Vehicle> vehicleById)
+        IReadOnlyDictionary<Guid, Vehicle> vehicleById,
+        IReadOnlyDictionary<Guid, int>? confirmedSeatsByTripId = null)
     {
         var route = routeById.GetValueOrDefault(trip.RouteId);
         var vehicle = trip.VehicleId is { } vehicleId ? vehicleById.GetValueOrDefault(vehicleId) : null;
+        var confirmedSeats = confirmedSeatsByTripId?.GetValueOrDefault(trip.Id, 0) ?? 0;
 
         return new TripListItem(
             trip.Id,
@@ -38,11 +44,15 @@ public static class TripMapper
             route?.Code ?? string.Empty,
             trip.VehicleId,
             vehicle?.Code.Value,
+            vehicle?.PlateNumber.Value,
+            vehicle?.Capacity,
+            confirmedSeats,
             trip.DriverId,
             trip.Source.ToStorageValue(),
             trip.Status.ToStorageValue(),
             trip.StartsAt,
             trip.EndsAt,
-            trip.CancelReason);
+            trip.CancelReason,
+            trip.FareKobo);
     }
 }

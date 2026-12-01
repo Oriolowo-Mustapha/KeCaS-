@@ -45,6 +45,21 @@ internal sealed class TripRepository(ApplicationDbContext context) : ITripReposi
         CancellationToken cancellationToken = default) =>
         Filter(status, routeId, vehicleId, driverId, from, to).CountAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Trip>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.Trips
+            .AsNoTracking()
+            .Where(t => ids.Contains(t.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Trip>> ListUpcomingForRouteAsync(
         string routeCode,
         DateTime nowUtc,
@@ -54,7 +69,23 @@ internal sealed class TripRepository(ApplicationDbContext context) : ITripReposi
 
         return await context.Trips
             .AsNoTracking()
-            .Where(t => t.Status == TripStatus.Scheduled && t.StartsAt > nowUtc)
+            .Where(t => t.Status == TripStatus.Scheduled && t.EndsAt > nowUtc)
+            .Where(t => context.Routes.Any(r => r.Id == t.RouteId && r.IsActive && r.Code == code))
+            .OrderBy(t => t.StartsAt)
+            .ThenBy(t => t.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Trip>> ListAssignableForRouteAsync(
+        string routeCode,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var code = routeCode.Trim().ToUpperInvariant();
+
+        return await context.Trips
+            .AsNoTracking()
+            .Where(t => t.Status == TripStatus.Scheduled && t.EndsAt > nowUtc && t.VehicleId != null)
             .Where(t => context.Routes.Any(r => r.Id == t.RouteId && r.IsActive && r.Code == code))
             .OrderBy(t => t.StartsAt)
             .ThenBy(t => t.Id)

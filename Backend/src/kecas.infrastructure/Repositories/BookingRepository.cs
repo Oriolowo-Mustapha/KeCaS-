@@ -52,6 +52,23 @@ internal sealed class BookingRepository(ApplicationDbContext context) : IBooking
         return sum ?? 0;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, int>> SumConfirmedByTripIdsAsync(
+        IReadOnlyCollection<Guid> tripIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (tripIds.Count == 0)
+        {
+            return new Dictionary<Guid, int>();
+        }
+
+        return await context.Bookings
+            .AsNoTracking()
+            .Where(b => tripIds.Contains(b.TripId) && b.Status == BookingStatus.Confirmed)
+            .GroupBy(b => b.TripId)
+            .Select(g => new { TripId = g.Key, Seats = g.Sum(b => b.PartySize) })
+            .ToDictionaryAsync(x => x.TripId, x => x.Seats, cancellationToken);
+    }
+
     public void Add(Booking booking) => context.Bookings.Add(booking);
 
     private IQueryable<Booking> Filter(

@@ -3,6 +3,7 @@ using kecas.application.abstractions.messaging;
 using kecas.application.fleet.ChangeVehicleStatus;
 using kecas.application.fleet.CreateVehicle;
 using kecas.application.fleet.GetVehicle;
+using kecas.application.fleet.ListOperators;
 using kecas.application.fleet.ListVehicles;
 using kecas.application.fleet.UpdateVehicle;
 using kecas.domain.abstractions;
@@ -138,6 +139,21 @@ public static class VehicleEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status422UnprocessableEntity);
 
+        app.MapGet("/api/v1/operators", async (
+            ISender sender,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await sender.Send(new ListOperatorsQuery(), cancellationToken);
+            return result.IsSuccess
+                ? Results.Ok(result.Value)
+                : ErrorToProblem(result.Error);
+        })
+        .WithTags("Operators")
+        .RequirePermission("vehicles:view")
+        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden);
+
         return app;
     }
 
@@ -163,7 +179,7 @@ public static class VehicleEndpoints
             // §4.2: the driver/vehicle already has an open shift.
             "Shift.AlreadyOpen" or "Shift.VehicleAlreadyOnShift" => StatusCodes.Status409Conflict,
             // §7.4 step 4 / BR-09: confirming would exceed the vehicle capacity.
-            "Booking.CapacityExceeded" => StatusCodes.Status409Conflict,
+            "Booking.CapacityExceeded" or "Booking.NoAvailableRide" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
 

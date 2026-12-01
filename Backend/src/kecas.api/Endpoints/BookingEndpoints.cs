@@ -2,6 +2,7 @@ namespace kecas.api.Endpoints;
 
 using kecas.application.abstractions.messaging;
 using kecas.application.abstractions.realtime;
+using kecas.application.bookings.AutoAssignBooking;
 using kecas.application.bookings.CancelBooking;
 using kecas.application.bookings.CompleteBooking;
 using kecas.application.bookings.ConfirmBooking;
@@ -13,6 +14,7 @@ using kecas.application.bookings.RejectBooking;
 using kecas.application.bookings.VerifyRideCode;
 using kecas.domain.abstractions;
 using kecas.domain.bookings;
+using kecas.domain.common;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -39,6 +41,40 @@ public static class BookingEndpoints
         })
         .RequireSession()
         .Produces<IReadOnlyList<BookableTripItem>>();
+
+        // Auto-assign the next available scheduled ride on a route for a boarding passenger.
+        group.MapPost("/assign", async (
+            AutoAssignBookingRequest request,
+            ISender sender,
+            ITransitEventBus eventBus,
+            HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = RequirePermissionFilter.Principal(http);
+            var result = await sender.Send(
+                new AutoAssignBookingCommand(
+                    actor.Id,
+                    request.RouteCode,
+                    request.PartySize,
+                    request.VehicleCategory,
+                    request.PickupStopId,
+                    request.DropoffStopId),
+                cancellationToken);
+
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("bookings", "booking.confirmed", result.Value.BookingId.ToString(), DateTime.UtcNow));
+                return Results.Created($"/api/v1/bookings/{result.Value.BookingId}", result.Value);
+            }
+
+            return BookingEndpoints.ErrorToProblem(result.Error);
+        })
+        .RequireSession()
+        .Produces<AutoAssignBookingResult>(StatusCodes.Status201Created)
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         // FR-16: the signed-in passenger requests seats on a future trip.
         group.MapPost("", async (
@@ -308,3 +344,10 @@ public sealed record RejectBookingRequest(string? Reason);
 public sealed record NoShowBookingRequest(string? Reason);
 
 public sealed record VerifyRideCodeRequest(string Code, Guid? TripId = null, bool MarkBoarded = false);
+
+public sealed record AutoAssignBookingRequest(
+    string RouteCode,
+    int PartySize,
+    VehicleCategory? VehicleCategory = null,
+    Guid? PickupStopId = null,
+    Guid? DropoffStopId = null);

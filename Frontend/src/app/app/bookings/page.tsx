@@ -309,9 +309,11 @@ export default function BookingsPaymentsPage() {
                       <thead>
                         <tr>
                           <th>Code</th>
+                          <th>Trip / Vehicle</th>
                           <th>Status</th>
                           <th>Ride code</th>
                           <th className={styles.num}>Seats</th>
+                          <th className={styles.num}>Fare</th>
                           <th>Created</th>
                           <th>Actions</th>
                         </tr>
@@ -320,11 +322,18 @@ export default function BookingsPaymentsPage() {
                         {filteredBookings.map((b) => (
                           <tr key={b.id}>
                             <td className={styles.mono}>{b.bookingCode}</td>
+                            <td className={styles.mono}>
+                              {b.tripCode ?? "—"}
+                              {b.vehicleCode ? ` · ${b.vehicleCode}` : ""}
+                            </td>
                             <td>
                               <span className={styles.badge}>{b.status}</span>
                             </td>
                             <td className={styles.mono}>{b.rideCode ?? "—"}</td>
                             <td className={styles.num}>{b.partySize}</td>
+                            <td className={styles.num}>
+                              {b.farePerSeatKobo ? formatNaira(b.farePerSeatKobo * b.partySize) : "—"}
+                            </td>
                             <td>{formatDateTime(b.createdAtUtc)}</td>
                             <td>
                               <div className={styles.btnRow}>

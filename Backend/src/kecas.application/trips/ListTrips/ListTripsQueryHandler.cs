@@ -1,12 +1,14 @@
 namespace kecas.application.trips.ListTrips;
 
+using kecas.domain.bookings;
 using kecas.domain.network;
 using kecas.domain.trips;
 
 internal sealed class ListTripsQueryHandler(
     ITripRepository tripRepository,
     IRouteRepository routeRepository,
-    IVehicleRepository vehicleRepository)
+    IVehicleRepository vehicleRepository,
+    IBookingRepository bookingRepository)
     : IQueryHandler<ListTripsQuery, ListTripsResponse>
 {
     private const int MaxPageSize = 50;
@@ -37,8 +39,11 @@ internal sealed class ListTripsQueryHandler(
             : (await vehicleRepository.ListByIdsAsync(vehicleIds, cancellationToken))
                 .ToDictionary(v => v.Id);
 
+        var tripIds = trips.Select(t => t.Id).ToList();
+        var confirmedByTripId = await bookingRepository.SumConfirmedByTripIdsAsync(tripIds, cancellationToken);
+
         var items = trips
-            .Select(t => TripMapper.ToListItem(t, routeById, vehicleById))
+            .Select(t => TripMapper.ToListItem(t, routeById, vehicleById, confirmedByTripId))
             .ToList();
 
         return Result.Success(new ListTripsResponse(items, page, pageSize, total));

@@ -865,6 +865,10 @@ namespace kecas.infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ends_at");
 
+                    b.Property<int?>("FareKobo")
+                        .HasColumnType("integer")
+                        .HasColumnName("fare_kobo");
+
                     b.Property<Guid>("RouteId")
                         .HasColumnType("uuid")
                         .HasColumnName("route_id");
@@ -924,6 +928,8 @@ namespace kecas.infrastructure.Migrations
                             t.HasCheckConstraint("ck_trips_cancel_reason", "(status = 'CANCELLED' AND cancel_reason IS NOT NULL) OR (status <> 'CANCELLED' AND cancel_reason IS NULL)");
 
                             t.HasCheckConstraint("ck_trips_end_after_start", "ends_at > starts_at");
+
+                            t.HasCheckConstraint("ck_trips_fare_positive", "fare_kobo IS NULL OR fare_kobo > 0");
 
                             t.HasCheckConstraint("ck_trips_source", "source IN ('LOGGED', 'SCHEDULED', 'BOOKING')");
 

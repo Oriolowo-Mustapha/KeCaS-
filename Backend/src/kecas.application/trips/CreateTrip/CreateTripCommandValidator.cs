@@ -17,5 +17,10 @@ internal sealed class CreateTripCommandValidator : AbstractValidator<CreateTripC
         RuleFor(c => c.EndsAtUtc)
             .GreaterThan(c => c.StartsAtUtc)
             .WithMessage("A trip cannot end before it starts.");
+
+        RuleFor(c => c.FareKobo)
+            .GreaterThan(0)
+            .When(c => c.FareKobo.HasValue)
+            .WithMessage("Trip fare must be greater than zero.");
     }
 }

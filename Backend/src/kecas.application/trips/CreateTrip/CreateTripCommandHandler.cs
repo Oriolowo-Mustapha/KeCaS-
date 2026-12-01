@@ -68,11 +68,13 @@ internal sealed class CreateTripCommandHandler(
             ? Trip.LogCompleted(
                 command.RouteId, command.VehicleId, command.DriverId,
                 command.StartsAtUtc, command.EndsAtUtc,
-                () => tripCode)
+                () => tripCode,
+                command.FareKobo)
             : Trip.Schedule(
                 command.RouteId, command.VehicleId, command.DriverId,
                 command.StartsAtUtc, command.EndsAtUtc,
-                () => tripCode);
+                () => tripCode,
+                command.FareKobo);
         if (tripResult.IsFailure)
         {
             return Result.Failure<Guid>(tripResult.Error);
@@ -95,6 +97,7 @@ internal sealed class CreateTripCommandHandler(
                 status = tripResult.Value.Status.ToStorageValue(),
                 startsAt = tripResult.Value.StartsAt,
                 endsAt = tripResult.Value.EndsAt,
+                fareKobo = tripResult.Value.FareKobo,
             }));
 
         await unitOfWork.SaveChangesAsync(cancellationToken);

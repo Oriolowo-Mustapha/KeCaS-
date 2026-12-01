@@ -49,6 +49,10 @@ public static class BookingErrors
     public static readonly Error PermissionDenied = new(
         "Booking.PermissionDenied",
         "You can only manage your own bookings.");
+
+    public static readonly Error NoAvailableRide = new(
+        "Booking.NoAvailableRide",
+        "No scheduled vehicle with enough open seats is currently available on this route.");
 }
 
 /// <summary>Repository for the Booking aggregate (FR-16/17).</summary>
@@ -76,6 +80,10 @@ public interface IBookingRepository
 
     /// <summary>BR-09: total confirmed party size on a trip, read inside the confirm transaction.</summary>
     Task<int> SumConfirmedPartySizeAsync(Guid tripId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, int>> SumConfirmedByTripIdsAsync(
+        IReadOnlyCollection<Guid> tripIds,
+        CancellationToken cancellationToken = default);
 
     void Add(Booking booking);
 }

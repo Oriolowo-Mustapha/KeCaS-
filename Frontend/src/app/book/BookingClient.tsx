@@ -11,6 +11,7 @@ import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
 import { buildBoardingPassPayload } from "@/lib/qr-svg";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
+  autoAssignBooking,
   cancelBooking,
   createBachsCheckout,
   createBooking,
@@ -24,6 +25,7 @@ import {
   simulateBachsComplete,
   submitFeedback,
   type ApiResult,
+  type AutoAssignBookingResponse,
   type AvailabilityResponse,
   type BachsCheckoutResponse,
   type BookableTrip,
@@ -88,6 +90,8 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
   );
   const [bookingMsg, setBookingMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [bookingBusy, setBookingBusy] = useState(false);
+  const [assignedRide, setAssignedRide] = useState<AutoAssignBookingResponse | null>(null);
+  const [manualMode, setManualMode] = useState(false);
 
   // Feedback form state
   const [fbKind, setFbKind] = useState<"COMPLAINT" | "SUGGESTION" | "PRAISE">("SUGGESTION");
@@ -144,6 +148,30 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
     });
     return () => request.abort();
   }, [signedIn, routeCode]);
+
+  async function onAutoAssignRide(e: FormEvent) {
+    e.preventDefault();
+    setBookingMsg(null);
+    setAssignedRide(null);
+    setBookingBusy(true);
+    const res = await autoAssignBooking({
+      routeCode,
+      partySize,
+    });
+    setBookingBusy(false);
+
+    if (!res.ok) {
+      setBookingMsg({ kind: "err", text: res.message });
+      return;
+    }
+
+    setAssignedRide(res.data);
+    setBookingMsg({
+      kind: "ok",
+      text: `Ride assigned! Vehicle ${res.data.vehicleCode} (${res.data.vehiclePlate}) · Ride code ${res.data.rideCode}.`,
+    });
+    loadBookings();
+  }
 
   async function onCreateBooking(e: FormEvent) {
     e.preventDefault();
@@ -327,13 +355,71 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                 </div>
               </div>
             ) : (
-              <form onSubmit={onCreateBooking}>
+              <form onSubmit={manualMode ? onCreateBooking : onAutoAssignRide}>
                 {bookingMsg ? (
                   <div
                     className={`${styles.alert} ${bookingMsg.kind === "ok" ? styles.alertOk : styles.alertError}`}
                     role={bookingMsg.kind === "err" ? "alert" : "status"}
                   >
                     {bookingMsg.text}
+                  </div>
+                ) : null}
+
+                {assignedRide ? (
+                  <div className={styles.boardingPass} role="region" aria-label="Assigned ride summary" style={{ marginBottom: "1rem" }}>
+                    <div className={styles.boardingPassMeta} style={{ gridColumn: "1 / -1" }}>
+                      <div className={styles.cardTitle}>
+                        <span>Assigned vehicle: {assignedRide.vehicleCode} ({assignedRide.vehiclePlate})</span>
+                        <span className={`${styles.badge} ${styles.badgeOk}`}>{assignedRide.rideCode}</span>
+                      </div>
+                      <p className={styles.pageSub}>
+                        {assignedRide.routeCode} · {assignedRide.routeName} · Departs{" "}
+                        {formatDateTime(assignedRide.startsAtUtc)} · {assignedRide.seatsRemaining} seat(s) left
+                        {assignedRide.totalFareKobo !== null
+                          ? ` · Total: ${formatNaira(assignedRide.totalFareKobo)}`
+                          : ""}
+                      </p>
+                      <div className={styles.btnRow} style={{ marginTop: "0.75rem" }}>
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          onClick={() => {
+                            setPassBooking({
+                              id: assignedRide.bookingId,
+                              bookingCode: assignedRide.bookingCode,
+                              passengerId: user?.id ?? "",
+                              tripId: assignedRide.tripId,
+                              tripCode: assignedRide.tripCode,
+                              routeCode: assignedRide.routeCode,
+                              vehicleCode: assignedRide.vehicleCode,
+                              vehiclePlate: assignedRide.vehiclePlate,
+                              farePerSeatKobo: assignedRide.farePerSeatKobo,
+                              pickupStopId: null,
+                              dropoffStopId: null,
+                              partySize,
+                              status: assignedRide.status,
+                              rideCode: assignedRide.rideCode,
+                              decisionReason: null,
+                              createdAtUtc: new Date().toISOString(),
+                            });
+                            setTab("mine");
+                          }}
+                        >
+                          Open Boarding Pass QR
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btnPrimary}
+                          disabled={payBusyId === assignedRide.bookingId}
+                          onClick={() => {
+                            setTab("mine");
+                            onPayWithBachs(assignedRide.bookingId);
+                          }}
+                        >
+                          Pay with Bachs
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 ) : null}
 
@@ -349,6 +435,7 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                       onChange={(e) => {
                         setRouteCode(e.target.value);
                         setTripId("");
+                        setAssignedRide(null);
                         setBookingMsg(null);
                       }}
                       disabled={bookingBusy || routes.length === 0}
@@ -381,34 +468,47 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                     </select>
                   </div>
 
-                  <div className={`${styles.field} ${styles.fieldFull}`}>
-                    <label className={styles.label} htmlFor="bk-trip">
-                      Scheduled departure
-                    </label>
-                    <select
-                      id="bk-trip"
-                      name="tripId"
-                      className={styles.select}
-                      value={tripId}
-                      onChange={(e) => setTripId(e.target.value)}
-                      aria-describedby={tripMessage ? "bk-trip-status" : undefined}
-                      disabled={bookingBusy || trips.length === 0}
-                      required
-                    >
-                      <option value="" disabled>Select a departure</option>
-                      {trips.map((trip) => (
-                        <option key={trip.id} value={trip.id}>
-                          {formatDateTime(trip.startsAt)} · {trip.tripCode}
-                        </option>
-                      ))}
-                    </select>
-                    {tripMessage ? (
-                      <p id="bk-trip-status" className={styles.fieldHint} role="status">
-                        {tripMessage}
-                      </p>
-                    ) : null}
-                  </div>
+                  {manualMode ? (
+                    <div className={`${styles.field} ${styles.fieldFull}`}>
+                      <label className={styles.label} htmlFor="bk-trip">
+                        Scheduled departure
+                      </label>
+                      <select
+                        id="bk-trip"
+                        name="tripId"
+                        className={styles.select}
+                        value={tripId}
+                        onChange={(e) => setTripId(e.target.value)}
+                        aria-describedby={tripMessage ? "bk-trip-status" : undefined}
+                        disabled={bookingBusy || trips.length === 0}
+                        required
+                      >
+                        <option value="" disabled>Select a departure</option>
+                        {trips.map((trip) => (
+                          <option key={trip.id} value={trip.id}>
+                            {formatDateTime(trip.startsAt)} · {trip.vehicleCode ?? trip.tripCode}
+                            {trip.availableSeats ? ` (${trip.availableSeats} open)` : ""}
+                            {trip.fareKobo ? ` · ${formatNaira(trip.fareKobo)}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
                 </div>
+
+                {tripMessage ? (
+                  <p id="bk-trip-status" className={styles.fieldHint} role="status">
+                    {tripMessage}
+                  </p>
+                ) : trips.length > 0 ? (
+                  <p className={styles.fieldHint} role="status">
+                    {trips.length} scheduled ride(s) available — next departure{" "}
+                    {formatDateTime(trips[0].startsAt)} ({trips[0].vehicleCode ?? trips[0].tripCode}
+                    {trips[0].vehiclePlate ? ` · ${trips[0].vehiclePlate}` : ""} ·{" "}
+                    {trips[0].availableSeats} open seat(s)
+                    {trips[0].fareKobo ? ` · ${formatNaira(trips[0].fareKobo)}/seat` : ""}).
+                  </p>
+                ) : null}
 
                 {selectedRoute ? (
                   <div className={styles.bookingRoute}>
@@ -423,7 +523,18 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                     className={styles.btnPrimary}
                     disabled={bookingBusy || trips.length === 0}
                   >
-                    {bookingBusy ? "Requesting…" : "Request seat"}
+                    {bookingBusy
+                      ? "Assigning ride…"
+                      : manualMode
+                        ? "Request seat"
+                        : "Assign available ride"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    onClick={() => setManualMode((m) => !m)}
+                  >
+                    {manualMode ? "Auto-assign ride" : "Pick specific departure"}
                   </button>
                 </div>
               </form>
@@ -525,8 +636,10 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                   <tr>
                     <th>Booking</th>
                     <th>Status</th>
+                    <th>Assigned vehicle</th>
                     <th>Ride code</th>
                     <th className={styles.num}>Seats</th>
+                    <th className={styles.num}>Fare</th>
                     <th>Requested</th>
                     <th>Action</th>
                   </tr>
@@ -553,8 +666,16 @@ export function BookingClient({ routes, initialRoute, initialSeats }: Props) {
                             </span>
                           ) : null}
                         </td>
+                        <td className={styles.mono}>
+                          {b.vehicleCode
+                            ? `${b.vehicleCode}${b.vehiclePlate ? ` · ${b.vehiclePlate}` : ""}`
+                            : "—"}
+                        </td>
                         <td className={styles.mono}>{b.rideCode ?? "—"}</td>
                         <td className={styles.num}>{b.partySize}</td>
+                        <td className={styles.num}>
+                          {b.farePerSeatKobo ? formatNaira(b.farePerSeatKobo * b.partySize) : "—"}
+                        </td>
                         <td>{formatDateTime(b.createdAtUtc)}</td>
                         <td>
                           <div className={styles.btnRow}>

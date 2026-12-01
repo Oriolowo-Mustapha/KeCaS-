@@ -31,7 +31,16 @@ public interface ITripRepository
         DateTime? to = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Trip>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Trip>> ListUpcomingForRouteAsync(
+        string routeCode,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Trip>> ListAssignableForRouteAsync(
         string routeCode,
         DateTime nowUtc,
         CancellationToken cancellationToken = default);

@@ -143,6 +143,33 @@ public sealed class Fare : Entity
             FareStatus.Draft);
     }
 
+    /// <summary>
+    /// Creates and immediately publishes a fare when created by an Admin or
+    /// Manager with fares:approve permission.
+    /// </summary>
+    public static Result<Fare> CreatePublished(
+        Guid? routeId,
+        RouteCategory? category,
+        Guid? fromZoneId,
+        Guid? toZoneId,
+        Money amount,
+        DateOnly effectiveFrom,
+        Guid actorId,
+        DateTime approvedAtUtc)
+    {
+        var draft = Create(routeId, category, fromZoneId, toZoneId, amount, effectiveFrom, actorId);
+        if (draft.IsFailure)
+        {
+            return draft;
+        }
+
+        var fare = draft.Value;
+        fare.ApprovedBy = actorId;
+        fare.ApprovedAtUtc = approvedAtUtc;
+        fare.Status = FareStatus.Published;
+        return fare;
+    }
+
     /// <summary>Only drafts may be edited (§5.3: revise before submit).</summary>
     public Result UpdateAmount(Money amount)
     {

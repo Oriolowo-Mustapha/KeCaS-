@@ -19,7 +19,8 @@ public sealed class Trip : Entity
         TripSource source,
         TripStatus status,
         DateTime startsAt,
-        DateTime endsAt)
+        DateTime endsAt,
+        int? fareKobo = null)
         : base(id)
     {
         TripCode = tripCode;
@@ -30,6 +31,7 @@ public sealed class Trip : Entity
         Status = status;
         StartsAt = startsAt;
         EndsAt = endsAt;
+        FareKobo = fareKobo;
     }
 
     private Trip()
@@ -57,6 +59,9 @@ public sealed class Trip : Entity
 
     public string? CancelReason { get; private set; }
 
+    /// <summary>Optional admin/manager-set fare per seat in kobo for this trip.</summary>
+    public int? FareKobo { get; private set; }
+
     /// <summary>Concurrency token for two-session edits (§4.2, 409 on staleness).</summary>
     public long RowVersion { get; private set; }
 
@@ -69,11 +74,17 @@ public sealed class Trip : Entity
         Guid? driverId,
         DateTime startedAtUtc,
         DateTime endedAtUtc,
-        Func<string> codeFactory)
+        Func<string> codeFactory,
+        int? fareKobo = null)
     {
         if (endedAtUtc <= startedAtUtc)
         {
             return Result.Failure<Trip>(TripErrors.EndBeforeStart);
+        }
+
+        if (fareKobo is <= 0)
+        {
+            return Result.Failure<Trip>(TripErrors.FareInvalid);
         }
 
         return new Trip(
@@ -85,7 +96,8 @@ public sealed class Trip : Entity
             TripSource.Logged,
             TripStatus.Completed,
             startedAtUtc,
-            endedAtUtc);
+            endedAtUtc,
+            fareKobo);
     }
 
     /// <summary>A scheduled trip with an assigned driver and vehicle (§7.3).</summary>
@@ -95,11 +107,17 @@ public sealed class Trip : Entity
         Guid driverId,
         DateTime startsAtUtc,
         DateTime endsAtUtc,
-        Func<string> codeFactory)
+        Func<string> codeFactory,
+        int? fareKobo = null)
     {
         if (endsAtUtc <= startsAtUtc)
         {
             return Result.Failure<Trip>(TripErrors.EndBeforeStart);
+        }
+
+        if (fareKobo is <= 0)
+        {
+            return Result.Failure<Trip>(TripErrors.FareInvalid);
         }
 
         return new Trip(
@@ -111,7 +129,8 @@ public sealed class Trip : Entity
             TripSource.Scheduled,
             TripStatus.Scheduled,
             startsAtUtc,
-            endsAtUtc);
+            endsAtUtc,
+            fareKobo);
     }
 
     /// <summary>
@@ -171,11 +190,17 @@ public sealed class Trip : Entity
         DateTime? endsAtUtc,
         Guid? routeId,
         Guid? vehicleId,
-        Guid? driverId)
+        Guid? driverId,
+        int? fareKobo = null)
     {
         if (Status != TripStatus.Scheduled)
         {
             return Result.Failure(TripErrors.NotEditable);
+        }
+
+        if (fareKobo is <= 0)
+        {
+            return Result.Failure(TripErrors.FareInvalid);
         }
 
         var newStart = startsAtUtc ?? StartsAt;
@@ -198,6 +223,11 @@ public sealed class Trip : Entity
         if (driverId is { } d)
         {
             DriverId = d == Guid.Empty ? null : d;
+        }
+
+        if (fareKobo.HasValue)
+        {
+            FareKobo = fareKobo.Value;
         }
 
         StartsAt = newStart;

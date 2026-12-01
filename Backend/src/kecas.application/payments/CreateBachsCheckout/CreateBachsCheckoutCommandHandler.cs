@@ -57,13 +57,19 @@ internal sealed class CreateBachsCheckoutCommandHandler(
             return Result.Failure<CreateBachsCheckoutResponse>(TripErrors.NotFound);
         }
 
-        var fare = await fareRepository.FindPublishedForScopeAsync(trip.RouteId, null, null, cancellationToken);
-        if (fare is null)
+        int? unitFareKobo = trip.FareKobo;
+        if (unitFareKobo is null)
+        {
+            var fare = await fareRepository.FindPublishedForScopeAsync(trip.RouteId, null, null, cancellationToken);
+            unitFareKobo = fare?.Amount.AmountInKobo;
+        }
+
+        if (unitFareKobo is null)
         {
             return Result.Failure<CreateBachsCheckoutResponse>(FareNotConfigured);
         }
 
-        var amountKobo = fare.Amount.AmountInKobo * booking.PartySize;
+        var amountKobo = unitFareKobo.Value * booking.PartySize;
         var passenger = await userRepository.GetByIdAsync(command.ActorId, cancellationToken);
         var route = await routeRepository.GetByIdAsync(trip.RouteId, cancellationToken);
 

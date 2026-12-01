@@ -22,6 +22,11 @@ export interface BookingItem {
   bookingCode: string;
   passengerId: string;
   tripId: string;
+  tripCode: string | null;
+  routeCode: string | null;
+  vehicleCode: string | null;
+  vehiclePlate: string | null;
+  farePerSeatKobo: number | null;
   pickupStopId: string | null;
   dropoffStopId: string | null;
   partySize: number;
@@ -35,6 +40,34 @@ export interface BookableTrip {
   id: string;
   tripCode: string;
   startsAt: string;
+  endsAt: string;
+  vehicleCode: string | null;
+  vehiclePlate: string | null;
+  vehicleCategory: string | null;
+  capacity: number;
+  confirmedSeats: number;
+  availableSeats: number;
+  fareKobo: number | null;
+}
+
+export interface AutoAssignBookingResponse {
+  bookingId: string;
+  bookingCode: string;
+  rideCode: string;
+  status: string;
+  tripId: string;
+  tripCode: string;
+  routeCode: string;
+  routeName: string;
+  vehicleCode: string;
+  vehiclePlate: string;
+  vehicleCategory: string;
+  vehicleCapacity: number;
+  seatsRemaining: number;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  farePerSeatKobo: number | null;
+  totalFareKobo: number | null;
 }
 
 export interface TripItem {
@@ -44,12 +77,23 @@ export interface TripItem {
   routeCode: string;
   vehicleId: string | null;
   vehicleCode: string | null;
+  vehiclePlate: string | null;
+  vehicleCapacity: number | null;
+  confirmedSeats: number;
   driverId: string | null;
   source: string;
   status: string;
   startsAtUtc: string;
   endsAtUtc: string;
   cancelReason: string | null;
+  fareKobo: number | null;
+}
+
+export interface OperatorItem {
+  id: string;
+  name: string;
+  kind: string;
+  isActive: boolean;
 }
 
 export interface ShiftItem {
@@ -332,6 +376,18 @@ export const createBooking = (body: {
     body,
   });
 
+export const autoAssignBooking = (body: {
+  routeCode: string;
+  partySize: number;
+  vehicleCategory?: "KEKE" | "CAB" | "SHUTTLE" | null;
+  pickupStopId?: string | null;
+  dropoffStopId?: string | null;
+}) =>
+  apiFetch<AutoAssignBookingResponse>("/api/v1/bookings/assign", {
+    method: "POST",
+    body,
+  });
+
 export const listMyBookings = (page = 1, pageSize = 20, status?: string) =>
   apiFetch<Paged<BookingItem>>(
     `/api/v1/bookings/mine?page=${page}&pageSize=${pageSize}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
@@ -418,7 +474,21 @@ export const createTrip = (body: {
   startsAtUtc: string;
   endsAtUtc: string;
   source: "SCHEDULED" | "LOGGED";
+  fareKobo?: number | null;
 }) => apiFetch<{ id: string }>("/api/v1/trips", { method: "POST", body });
+
+export const updateTrip = (
+  id: string,
+  body: {
+    startsAtUtc?: string | null;
+    endsAtUtc?: string | null;
+    routeId?: string | null;
+    vehicleId?: string | null;
+    driverId?: string | null;
+    rowVersion?: number | null;
+    fareKobo?: number | null;
+  },
+) => apiFetch<void>(`/api/v1/trips/${id}`, { method: "PATCH", body });
 
 export const startTrip = (id: string) =>
   apiFetch<void>(`/api/v1/trips/${id}/start`, { method: "POST" });
@@ -455,8 +525,19 @@ export const checkOutShift = (id: string) =>
   apiFetch<void>(`/api/v1/shifts/${id}/check-out`, { method: "POST" });
 
 // ── Fleet & Network & Fares ──
+export const listOperators = () =>
+  apiFetch<{ items: OperatorItem[] }>("/api/v1/operators");
+
 export const listVehicles = (page = 1, pageSize = 50) =>
   apiFetch<Paged<VehicleItem>>(`/api/v1/vehicles?page=${page}&pageSize=${pageSize}`);
+
+export const createVehicle = (body: {
+  code: string;
+  plateNumber: string;
+  category: "KEKE" | "CAB" | "SHUTTLE";
+  capacity: number;
+  operatorId: string;
+}) => apiFetch<{ id: string }>("/api/v1/vehicles", { method: "POST", body });
 
 export const changeVehicleStatus = (id: string, status: string, reason: string) =>
   apiFetch<void>(`/api/v1/vehicles/${id}/status`, {
@@ -466,6 +547,22 @@ export const changeVehicleStatus = (id: string, status: string, reason: string) 
 
 export const listDrivers = (page = 1, pageSize = 50) =>
   apiFetch<Paged<DriverItem>>(`/api/v1/drivers?page=${page}&pageSize=${pageSize}`);
+
+export const createDriver = (body: {
+  userId?: string | null;
+  operatorId: string;
+  licenceNumber: string;
+  licenceExpiry: string;
+}) => apiFetch<{ id: string }>("/api/v1/drivers", { method: "POST", body });
+
+export const updateDriver = (
+  id: string,
+  body: {
+    licenceNumber?: string | null;
+    licenceExpiry?: string | null;
+    status?: "ACTIVE" | "SUSPENDED" | "RETIRED" | null;
+  },
+) => apiFetch<void>(`/api/v1/drivers/${id}`, { method: "PATCH", body });
 
 export const listZones = () =>
   apiFetch<{ items: ZoneItem[]; total: number }>("/api/v1/zones");
@@ -507,6 +604,7 @@ export const proposeFare = (body: {
   amountKobo: number;
   effectiveFrom: string;
   effectiveTo?: string | null;
+  publishImmediately?: boolean;
 }) => apiFetch<{ id: string }>("/api/v1/fares", { method: "POST", body });
 
 export const submitFare = (id: string) =>

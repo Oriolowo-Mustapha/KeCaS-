@@ -9,5 +9,7 @@ public interface IOperatorRepository
 
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Operator>> ListAllAsync(CancellationToken cancellationToken = default);
+
     void Add(Operator @operator);
 }

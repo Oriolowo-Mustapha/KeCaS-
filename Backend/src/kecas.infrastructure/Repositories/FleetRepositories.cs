@@ -106,5 +106,11 @@ internal sealed class OperatorRepository(ApplicationDbContext context) : IOperat
     public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Operators.AnyAsync(o => o.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Operator>> ListAllAsync(CancellationToken cancellationToken = default) =>
+        await context.Operators
+            .AsNoTracking()
+            .OrderBy(o => o.Name)
+            .ToListAsync(cancellationToken);
+
     public void Add(Operator @operator) => context.Operators.Add(@operator);
 }

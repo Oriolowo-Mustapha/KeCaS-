@@ -14,4 +14,5 @@ public sealed record CreateTripCommand(
     Guid DriverId,
     DateTime StartsAtUtc,
     DateTime EndsAtUtc,
-    TripSource Source) : ICommand<Guid>;
+    TripSource Source,
+    int? FareKobo = null) : ICommand<Guid>;

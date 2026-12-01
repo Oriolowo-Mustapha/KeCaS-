@@ -13,4 +13,6 @@ public sealed record CreateFareCommand(
     Guid? FromZoneId,
     Guid? ToZoneId,
     int AmountKobo,
-    DateOnly EffectiveFrom) : ICommand<Guid>;
+    DateOnly EffectiveFrom,
+    bool PublishImmediately = false,
+    bool CanApproveFares = false) : ICommand<Guid>;

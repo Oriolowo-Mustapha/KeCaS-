@@ -41,7 +41,8 @@ public static class TripEndpoints
                     request.DriverId,
                     request.StartsAtUtc,
                     request.EndsAtUtc,
-                    request.Source),
+                    request.Source,
+                    request.FareKobo),
                 cancellationToken);
 
             if (result.IsSuccess)
@@ -163,7 +164,8 @@ public static class TripEndpoints
                     request.RouteId,
                     request.VehicleId,
                     request.DriverId,
-                    request.RowVersion),
+                    request.RowVersion,
+                    request.FareKobo),
                 cancellationToken);
 
             return result.IsSuccess
@@ -283,7 +285,8 @@ public sealed record CreateTripRequest(
     Guid DriverId,
     DateTime StartsAtUtc,
     DateTime EndsAtUtc,
-    TripSource Source = TripSource.Scheduled);
+    TripSource Source = TripSource.Scheduled,
+    int? FareKobo = null);
 
 public sealed record UpdateTripRequest(
     DateTime? StartsAtUtc,
@@ -291,7 +294,8 @@ public sealed record UpdateTripRequest(
     Guid? RouteId,
     Guid? VehicleId,
     Guid? DriverId,
-    long? RowVersion);
+    long? RowVersion,
+    int? FareKobo = null);
 
 public sealed record CompleteTripRequest(DateTime? ActualEndUtc);
 

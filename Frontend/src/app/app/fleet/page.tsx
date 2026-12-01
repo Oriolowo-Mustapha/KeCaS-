@@ -9,22 +9,29 @@ import { staffCapabilities } from "@/lib/staff-access";
 import {
   approveFare,
   changeVehicleStatus,
+  createDriver,
   createRoute,
+  createVehicle,
   formatNaira,
   hasPermission,
   listDrivers,
   listFaresAdmin,
+  listOperators,
   listRoutesAdmin,
   listStops,
   listVehicles,
+  listZones,
   proposeFare,
   rejectFare,
   submitFare,
+  updateDriver,
   type DriverItem,
   type FareAdminItem,
+  type OperatorItem,
   type RouteAdminItem,
   type StopItem,
   type VehicleItem,
+  type ZoneItem,
 } from "@/lib/app-api";
 import { FUNAAB_STOPS, findShortestCampusRoute, type VehicleClass } from "@/lib/funaab-router";
 
@@ -33,20 +40,42 @@ export default function FleetFaresPage() {
   const [tab, setTab] = useState<"vehicles" | "drivers" | "fares" | "routes">("vehicles");
   const [vehicles, setVehicles] = useState<VehicleItem[]>([]);
   const [drivers, setDrivers] = useState<DriverItem[]>([]);
+  const [operators, setOperators] = useState<OperatorItem[]>([]);
+  const [zones, setZones] = useState<ZoneItem[]>([]);
   const [routes, setRoutes] = useState<RouteAdminItem[]>([]);
   const [dbStops, setDbStops] = useState<StopItem[]>([]);
   const [fares, setFares] = useState<FareAdminItem[]>([]);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const access = staffCapabilities(user?.permissions ?? []);
   const canViewVehicles = access.canViewVehicles;
+  const canManageVehicles = access.canManageVehicles;
   const canViewDrivers = access.canViewDrivers;
+  const canManageDrivers = access.canManageDrivers;
   const canProposeFares = access.canProposeFares;
+  const canApproveFares = access.canApproveFares;
   const canManageNetwork = access.canManageNetwork;
 
-  // Propose route fare
+  // Add vehicle form
+  const [vehCategory, setVehCategory] = useState<VehicleClass>("KEKE");
+  const [vehCode, setVehCode] = useState("");
+  const [vehPlate, setVehPlate] = useState("");
+  const [vehCapacity, setVehCapacity] = useState("3");
+  const [vehOperatorId, setVehOperatorId] = useState("");
+
+  // Add driver form
+  const [drvOperatorId, setDrvOperatorId] = useState("");
+  const [drvLicence, setDrvLicence] = useState("");
+  const [drvExpiry, setDrvExpiry] = useState("");
+
+  // Propose / publish fare
+  const [fareScope, setFareScope] = useState<"ROUTE" | "ZONE_PAIR">("ROUTE");
   const [fareRouteId, setFareRouteId] = useState("");
+  const [fareCategory, setFareCategory] = useState<VehicleClass>("KEKE");
+  const [fareFromZoneId, setFareFromZoneId] = useState("");
+  const [fareToZoneId, setFareToZoneId] = useState("");
   const [fareNaira, setFareNaira] = useState("150");
   const [effectiveFrom, setEffectiveFrom] = useState("");
+  const [publishNow, setPublishNow] = useState(true);
   const selectedRoute = routes.find((route) => route.id === fareRouteId);
 
   // Auto-build route state
@@ -64,8 +93,15 @@ export default function FleetFaresPage() {
   async function refresh() {
     if (!user) return;
     if (canViewVehicles) {
-      const v = await listVehicles(1, 50);
+      const [v, op] = await Promise.all([listVehicles(1, 50), listOperators()]);
       if (v.ok) setVehicles(v.data.items);
+      if (op.ok) {
+        setOperators(op.data.items);
+        if (op.data.items[0]) {
+          setVehOperatorId((x) => x || op.data.items[0].id);
+          setDrvOperatorId((x) => x || op.data.items[0].id);
+        }
+      }
     }
     if (canViewDrivers) {
       const d = await listDrivers(1, 50);
@@ -76,12 +112,17 @@ export default function FleetFaresPage() {
       if (f.ok) setFares(f.data.items);
     }
     if (canManageNetwork) {
-      const [r, s] = await Promise.all([listRoutesAdmin(1, 50), listStops()]);
+      const [r, s, z] = await Promise.all([listRoutesAdmin(1, 50), listStops(), listZones()]);
       if (r.ok) {
         setRoutes(r.data.items);
         if (r.data.items[0]) setFareRouteId((x) => x || r.data.items[0].id);
       }
       if (s.ok) setDbStops(s.data.items);
+      if (z.ok) {
+        setZones(z.data.items);
+        if (z.data.items[0]) setFareFromZoneId((x) => x || z.data.items[0].id);
+        if (z.data.items[1]) setFareToZoneId((x) => x || z.data.items[1].id);
+      }
     }
   }
 
@@ -89,11 +130,24 @@ export default function FleetFaresPage() {
     if (!user) return;
     let active = true;
     Promise.resolve().then(() => {
-      if (active) setEffectiveFrom((prev) => prev || new Date().toISOString().slice(0, 10));
+      if (!active) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const nextYear = new Date(Date.now() + 365 * 86400 * 1000).toISOString().slice(0, 10);
+      setEffectiveFrom((prev) => prev || today);
+      setDrvExpiry((prev) => prev || nextYear);
     });
     if (canViewVehicles) {
       listVehicles(1, 50).then((v) => {
         if (active && v.ok) setVehicles(v.data.items);
+      });
+      listOperators().then((op) => {
+        if (active && op.ok) {
+          setOperators(op.data.items);
+          if (op.data.items[0]) {
+            setVehOperatorId((x) => x || op.data.items[0].id);
+            setDrvOperatorId((x) => x || op.data.items[0].id);
+          }
+        }
       });
     }
     if (canViewDrivers) {
@@ -116,6 +170,13 @@ export default function FleetFaresPage() {
       listStops().then((s) => {
         if (active && s.ok) setDbStops(s.data.items);
       });
+      listZones().then((z) => {
+        if (active && z.ok) {
+          setZones(z.data.items);
+          if (z.data.items[0]) setFareFromZoneId((x) => x || z.data.items[0].id);
+          if (z.data.items[1]) setFareToZoneId((x) => x || z.data.items[1].id);
+        }
+      });
     }
     return () => {
       active = false;
@@ -133,20 +194,76 @@ export default function FleetFaresPage() {
     refresh();
   }
 
-  async function onProposeFare(e: FormEvent) {
+  async function onCreateVehicle(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
-    const res = await proposeFare({
-      scope: "ROUTE",
-      routeId: fareRouteId,
-      amountKobo: Math.round(Number(fareNaira) * 100),
-      effectiveFrom,
+    const normalizedPlate = vehPlate.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    const res = await createVehicle({
+      code: vehCode.trim().toUpperCase(),
+      plateNumber: normalizedPlate,
+      category: vehCategory,
+      capacity: Number(vehCapacity),
+      operatorId: vehOperatorId,
     });
     if (!res.ok) {
       setMsg({ kind: "err", text: res.message });
       return;
     }
-    setMsg({ kind: "ok", text: "Fare draft created." });
+    setMsg({ kind: "ok", text: `Vehicle ${vehCode.trim().toUpperCase()} added.` });
+    setVehCode("");
+    setVehPlate("");
+    refresh();
+  }
+
+  async function onCreateDriver(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    const res = await createDriver({
+      operatorId: drvOperatorId,
+      licenceNumber: drvLicence.trim(),
+      licenceExpiry: drvExpiry,
+    });
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: "Driver registered." });
+    setDrvLicence("");
+    refresh();
+  }
+
+  async function onDriverStatus(id: string, status: "ACTIVE" | "SUSPENDED") {
+    setMsg(null);
+    const res = await updateDriver(id, { status });
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({ kind: "ok", text: `Driver status set to ${status}.` });
+    refresh();
+  }
+
+  async function onProposeFare(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    const res = await proposeFare({
+      scope: fareScope,
+      routeId: fareScope === "ROUTE" ? fareRouteId : null,
+      category: fareScope === "ZONE_PAIR" ? fareCategory : null,
+      fromZoneId: fareScope === "ZONE_PAIR" ? fareFromZoneId : null,
+      toZoneId: fareScope === "ZONE_PAIR" ? fareToZoneId : null,
+      amountKobo: Math.round(Number(fareNaira) * 100),
+      effectiveFrom,
+      publishImmediately: canApproveFares && publishNow,
+    });
+    if (!res.ok) {
+      setMsg({ kind: "err", text: res.message });
+      return;
+    }
+    setMsg({
+      kind: "ok",
+      text: canApproveFares && publishNow ? "Fare published." : "Fare draft created.",
+    });
     refresh();
   }
 
@@ -300,10 +417,89 @@ export default function FleetFaresPage() {
       {loading ? (
         <div className={styles.empty}>Loading…</div>
       ) : tab === "vehicles" ? (
-        <div className={styles.card}>
-          {vehicles.length === 0 ? (
-            <div className={styles.empty}>No vehicles in view.</div>
-          ) : (
+        <>
+          {canManageVehicles ? (
+            <div className={styles.card}>
+              <div className={styles.cardTitle}>Add vehicle</div>
+              <form onSubmit={onCreateVehicle}>
+                <div className={styles.formGrid}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Category</label>
+                    <select
+                      className={styles.select}
+                      value={vehCategory}
+                      onChange={(e) => {
+                        const cat = e.target.value as VehicleClass;
+                        setVehCategory(cat);
+                        setVehCapacity(cat === "KEKE" ? "3" : cat === "CAB" ? "4" : "14");
+                      }}
+                    >
+                      <option value="KEKE">KEKE</option>
+                      <option value="CAB">CAB</option>
+                      <option value="SHUTTLE">SHUTTLE</option>
+                    </select>
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Vehicle code</label>
+                    <input
+                      className={`${styles.input} ${styles.mono}`}
+                      placeholder={vehCategory === "KEKE" ? "KK-015" : vehCategory === "CAB" ? "CB-005" : "SH-004"}
+                      value={vehCode}
+                      onChange={(e) => setVehCode(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Plate number (letters &amp; digits)</label>
+                    <input
+                      className={`${styles.input} ${styles.mono}`}
+                      placeholder="OGN421KA"
+                      value={vehPlate}
+                      onChange={(e) => setVehPlate(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Seat capacity</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={60}
+                      className={styles.input}
+                      value={vehCapacity}
+                      onChange={(e) => setVehCapacity(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Operator</label>
+                    <select
+                      className={styles.select}
+                      value={vehOperatorId}
+                      onChange={(e) => setVehOperatorId(e.target.value)}
+                      required
+                    >
+                      {operators.map((op) => (
+                        <option key={op.id} value={op.id}>
+                          {op.name} ({op.kind})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className={styles.formActions}>
+                  <button type="submit" className={styles.btnPrimary} disabled={!vehOperatorId}>
+                    Add vehicle
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : null}
+
+          <div className={styles.card}>
+            {vehicles.length === 0 ? (
+              <div className={styles.empty}>No vehicles in view.</div>
+            ) : (
             <div className={styles.tableWrap} role="region" aria-label="Scrollable data table" tabIndex={0}>
               <table className={styles.table}>
                 <thead>
@@ -356,58 +552,191 @@ export default function FleetFaresPage() {
             </div>
           )}
         </div>
+        </>
       ) : tab === "drivers" ? (
-        <div className={styles.card}>
-          {drivers.length === 0 ? (
-            <div className={styles.empty}>No drivers in view.</div>
-          ) : (
-            <div className={styles.tableWrap} role="region" aria-label="Scrollable data table" tabIndex={0}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Driver ID</th>
-                    <th>Licence (masked)</th>
-                    <th>Expiry</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {drivers.map((d) => (
-                    <tr key={d.id}>
-                      <td className={styles.mono}>{d.id.slice(0, 8)}</td>
-                      <td className={styles.mono}>{d.licenceMasked}</td>
-                      <td className={styles.mono}>{d.licenceExpiry}</td>
-                      <td>
-                        <span className={styles.badge}>{d.status}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      ) : tab === "fares" ? (
         <>
-          {canProposeFares && canManageNetwork && routes.length > 0 ? (
+          {canManageDrivers ? (
             <div className={styles.card}>
-              <div className={styles.cardTitle}>Propose route fare</div>
-              <form onSubmit={onProposeFare}>
+              <div className={styles.cardTitle}>Add driver</div>
+              <form onSubmit={onCreateDriver}>
                 <div className={styles.formGrid}>
                   <div className={styles.field}>
-                    <label className={styles.label}>Route</label>
+                    <label className={styles.label}>Operator</label>
                     <select
                       className={styles.select}
-                      value={fareRouteId}
-                      onChange={(e) => setFareRouteId(e.target.value)}
+                      value={drvOperatorId}
+                      onChange={(e) => setDrvOperatorId(e.target.value)}
+                      required
                     >
-                      {routes.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.code} · {r.name}
+                      {operators.map((op) => (
+                        <option key={op.id} value={op.id}>
+                          {op.name} ({op.kind})
                         </option>
                       ))}
                     </select>
                   </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Licence number</label>
+                    <input
+                      className={`${styles.input} ${styles.mono}`}
+                      placeholder="FUNAAB-DRV-104"
+                      value={drvLicence}
+                      onChange={(e) => setDrvLicence(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Licence expiry</label>
+                    <input
+                      type="date"
+                      className={styles.input}
+                      value={drvExpiry}
+                      onChange={(e) => setDrvExpiry(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className={styles.formActions}>
+                  <button type="submit" className={styles.btnPrimary} disabled={!drvOperatorId}>
+                    Add driver
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : null}
+
+          <div className={styles.card}>
+            {drivers.length === 0 ? (
+              <div className={styles.empty}>No drivers in view.</div>
+            ) : (
+              <div className={styles.tableWrap} role="region" aria-label="Scrollable data table" tabIndex={0}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Driver ID</th>
+                      <th>Licence (masked)</th>
+                      <th>Expiry</th>
+                      <th>Status</th>
+                      {canManageDrivers ? <th>Actions</th> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drivers.map((d) => (
+                      <tr key={d.id}>
+                        <td className={styles.mono}>{d.id.slice(0, 8)}</td>
+                        <td className={styles.mono}>{d.licenceMasked}</td>
+                        <td className={styles.mono}>{d.licenceExpiry}</td>
+                        <td>
+                          <span className={styles.badge}>{d.status}</span>
+                        </td>
+                        {canManageDrivers ? (
+                          <td>
+                            <div className={styles.btnRow}>
+                              {d.status !== "ACTIVE" ? (
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  onClick={() => onDriverStatus(d.id, "ACTIVE")}
+                                >
+                                  Reinstate
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={styles.btnDanger}
+                                  onClick={() => onDriverStatus(d.id, "SUSPENDED")}
+                                >
+                                  Suspend
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      ) : tab === "fares" ? (
+        <>
+          {canProposeFares && canManageNetwork && (routes.length > 0 || zones.length > 1) ? (
+            <div className={styles.card}>
+              <div className={styles.cardTitle}>Set &amp; publish fare</div>
+              <form onSubmit={onProposeFare}>
+                <div className={styles.formGrid}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Scope</label>
+                    <select
+                      className={styles.select}
+                      value={fareScope}
+                      onChange={(e) => setFareScope(e.target.value as "ROUTE" | "ZONE_PAIR")}
+                    >
+                      <option value="ROUTE">Route fare</option>
+                      <option value="ZONE_PAIR">Zone-to-zone fare</option>
+                    </select>
+                  </div>
+                  {fareScope === "ROUTE" ? (
+                    <div className={styles.field}>
+                      <label className={styles.label}>Route</label>
+                      <select
+                        className={styles.select}
+                        value={fareRouteId}
+                        onChange={(e) => setFareRouteId(e.target.value)}
+                      >
+                        {routes.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.code} · {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <>
+                      <div className={styles.field}>
+                        <label className={styles.label}>Vehicle class</label>
+                        <select
+                          className={styles.select}
+                          value={fareCategory}
+                          onChange={(e) => setFareCategory(e.target.value as VehicleClass)}
+                        >
+                          <option value="KEKE">KEKE</option>
+                          <option value="CAB">CAB</option>
+                          <option value="SHUTTLE">SHUTTLE</option>
+                        </select>
+                      </div>
+                      <div className={styles.field}>
+                        <label className={styles.label}>From zone</label>
+                        <select
+                          className={styles.select}
+                          value={fareFromZoneId}
+                          onChange={(e) => setFareFromZoneId(e.target.value)}
+                        >
+                          {zones.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {z.code} · {z.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className={styles.field}>
+                        <label className={styles.label}>To zone</label>
+                        <select
+                          className={styles.select}
+                          value={fareToZoneId}
+                          onChange={(e) => setFareToZoneId(e.target.value)}
+                        >
+                          {zones.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {z.code} · {z.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
                   <div className={styles.field}>
                     <label className={styles.label}>Amount (₦)</label>
                     <input
@@ -430,7 +759,20 @@ export default function FleetFaresPage() {
                     />
                   </div>
                 </div>
-                {selectedRoute ? (
+                {canApproveFares ? (
+                  <label
+                    className={styles.label}
+                    style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", marginTop: "0.75rem" }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={publishNow}
+                      onChange={(e) => setPublishNow(e.target.checked)}
+                    />
+                    Publish immediately (active for passengers right away)
+                  </label>
+                ) : null}
+                {fareScope === "ROUTE" && selectedRoute ? (
                   <div className={styles.bookingRoute}>
                     <div className={styles.cardTitle}>Route sequence</div>
                     <RouteSequence route={selectedRoute} orientation="horizontal" compact />
@@ -438,7 +780,7 @@ export default function FleetFaresPage() {
                 ) : null}
                 <div className={styles.formActions}>
                   <button type="submit" className={styles.btnPrimary}>
-                    Create draft fare
+                    {canApproveFares && publishNow ? "Publish fare" : "Create draft fare"}
                   </button>
                 </div>
               </form>

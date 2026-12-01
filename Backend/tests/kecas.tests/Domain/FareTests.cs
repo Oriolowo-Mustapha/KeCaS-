@@ -101,4 +101,26 @@ public sealed class FareTests
         Assert.Equal(FareStatus.Superseded, fare.Status);
         Assert.Equal(Today.AddDays(1), fare.EffectiveTo);
     }
+
+    [Fact]
+    public void CreatePublished_AdminOrManager_PublishesImmediately()
+    {
+        var actorId = Guid.NewGuid();
+        var now = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+        var result = Fare.CreatePublished(
+            Guid.NewGuid(),
+            null,
+            null,
+            null,
+            new Money(20000),
+            Today,
+            actorId,
+            now);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(FareStatus.Published, result.Value.Status);
+        Assert.Equal(actorId, result.Value.ProposedBy);
+        Assert.Equal(actorId, result.Value.ApprovedBy);
+        Assert.Equal(now, result.Value.ApprovedAtUtc);
+    }
 }
