@@ -1,12 +1,12 @@
 export const CAMPUS_IMAGE = {
-  url: "/assets/funaab-campus-map.png",
+  url: "/assets/kecas-campus-atlas.svg",
   width: 1247,
   height: 834,
 };
 
 export type MapPoint = readonly [x: number, y: number];
 
-// Road centrelines traced in source-image pixels. Thin walkways connect
+// Road centrelines use the campus atlas coordinate system. Thin walkways connect
 // landmarks to the nearest road access point, separate from vehicle routing.
 const junctions = {
   gate: [836, 765], lowerBend: [842, 690], sport: [837, 622], health: [825, 610],

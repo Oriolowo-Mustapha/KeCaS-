@@ -94,10 +94,10 @@ export function CampusRouteMap({ routes, fares }: Props) {
         <div className={styles.head}>
           <div>
             <h2 id="campus-map-title" className={styles.title}>
-              FUNAAB campus road map &amp; route finder
+              FUNAAB Campus Atlas
             </h2>
             <p className={styles.sub}>
-              Choose two landmarks to trace a route on the illustrated campus map.
+              Tap a landmark to set your start or destination, or choose both below.
             </p>
           </div>
           {availability && availability.items.length > 0 ? (

@@ -241,17 +241,57 @@
   background: var(--color-sand-light);
 }
 
-.mapReset {
+.mapActions {
   position: absolute;
   z-index: 500;
   inset-block-start: 0.65rem;
   inset-inline-end: 0.65rem;
+  display: flex;
+  gap: 0.35rem;
+}
+
+.mapReset {
   padding: 0.45rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: #fffdf7;
   color: var(--color-forest);
   cursor: pointer;
+}
+
+.mapPin {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  --pin-color: #475569;
+  --pin-size: 10px;
+}
+
+.mapPin::before {
+  box-sizing: border-box;
+  inline-size: var(--pin-size);
+  block-size: var(--pin-size);
+  content: "";
+  border: 2px solid #fffdf7;
+  border-radius: 50%;
+  background: var(--pin-color);
+  box-shadow: 0 0 0 1px var(--pin-color);
+}
+
+.mapPin[data-route-role="origin"] {
+  --pin-color: #14532d;
+  --pin-size: 16px;
+}
+
+.mapPin[data-route-role="destination"] {
+  --pin-color: #7c28a4;
+  --pin-size: 16px;
+}
+
+.mapPin:hover::before,
+.mapPin:focus-visible::before {
+  box-shadow: 0 0 0 3px #c797e0;
 }
 
 .mapPopupAction {

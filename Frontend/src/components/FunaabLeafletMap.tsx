@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { CAMPUS_IMAGE, CAMPUS_LANDMARKS, campusLandmark, traceCampusStops, type MapPoint } from "@/lib/funaab-campus-map";
@@ -18,7 +18,9 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const routesRef = useRef<L.LayerGroup | null>(null);
+  const markersRef = useRef(new Map<string, HTMLElement>());
   const selectRef = useRef(onSelectStop);
+  const routeLegs = useMemo(() => traceCampusStops(activeStops), [activeStops]);
 
   useEffect(() => {
     selectRef.current = onSelectStop;
@@ -35,7 +37,7 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
       scrollWheelZoom: false,
     });
     mapRef.current = map;
-    L.imageOverlay(CAMPUS_IMAGE.url, imageBounds, { alt: "Illustrated FUNAAB campus map" }).addTo(map);
+    L.imageOverlay(CAMPUS_IMAGE.url, imageBounds, { alt: "KeCaS Campus Atlas of FUNAAB" }).addTo(map);
     routesRef.current = L.layerGroup().addTo(map);
     map.fitBounds(imageBounds);
 
@@ -55,16 +57,24 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
         });
         popup.append(button);
       }
-      L.circleMarker(toLatLng(landmark.pin), {
-        radius: 5, color: "#fffdf7", weight: 2, fillColor: "#475569", fillOpacity: 1,
-      }).bindPopup(popup).bindTooltip(landmark.name).addTo(map);
+      const marker = L.marker(toLatLng(landmark.pin), {
+        icon: L.divIcon({ className: styles.mapPin, iconSize: [28, 28], iconAnchor: [14, 14] }),
+      }).bindPopup(popup).bindTooltip(landmark.name, { direction: "top" }).addTo(map);
+      const markerElement = marker.getElement();
+      if (markerElement) {
+        markerElement.setAttribute("aria-label", landmark.name);
+        markersRef.current.set(landmark.code, markerElement);
+      }
+      marker.on("popupopen", () => popup.querySelector("button")?.focus({ preventScroll: true }));
     }
 
     const observer = new ResizeObserver(() => map.invalidateSize());
     observer.observe(container.current);
+    const markers = markersRef.current;
     return () => {
       observer.disconnect();
       map.remove();
+      markers.clear();
       mapRef.current = null;
       routesRef.current = null;
     };
@@ -75,28 +85,45 @@ export function FunaabLeafletMap({ activeStops, onSelectStop }: Props) {
     if (!layer) return;
     layer.clearLayers();
 
-    for (const leg of traceCampusStops(activeStops)) {
+    for (const marker of markersRef.current.values()) delete marker.dataset.routeRole;
+
+    for (const leg of routeLegs) {
       const points = leg.map(toLatLng);
-      L.polyline(points, { color: "#fffdf7", weight: 8, interactive: false }).addTo(layer);
-      L.polyline(points, { color: "#7c28a4", weight: 4.5, interactive: false }).addTo(layer);
+      L.polyline(points, { color: "#fffdf7", weight: 9, interactive: false }).addTo(layer);
+      L.polyline(points, { color: "#7c28a4", weight: 5, interactive: false }).addTo(layer);
     }
 
     for (const [index, code] of activeStops.entries()) {
       const landmark = campusLandmark(code);
-      if (!landmark) continue;
-      const color = index === 0 ? "#14532d" : index === activeStops.length - 1 ? "#7c28a4" : "#475569";
-      L.circleMarker(toLatLng(landmark.pin), {
-        radius: 8, color: "#fffdf7", weight: 2, fillColor: color, fillOpacity: 1, interactive: false,
-      }).addTo(layer);
+      const marker = landmark && markersRef.current.get(landmark.code);
+      if (marker) {
+        marker.dataset.routeRole = index === 0 ? "origin" : index === activeStops.length - 1 ? "destination" : "stop";
+      }
     }
-  }, [activeStops]);
+  }, [activeStops, routeLegs]);
+
+  function fitRoute() {
+    const bounds = L.latLngBounds(routeLegs.flat().map(toLatLng));
+    for (const code of activeStops) {
+      const landmark = campusLandmark(code);
+      if (landmark) bounds.extend(toLatLng(landmark.pin));
+    }
+    mapRef.current?.fitBounds(bounds, { padding: [48, 48], maxZoom: 0 });
+  }
 
   return (
     <div className={styles.mapFrame}>
       <div ref={container} className={styles.mapSurface} role="region" aria-label="Interactive FUNAAB campus map" />
-      <button type="button" className={styles.mapReset} onClick={() => mapRef.current?.fitBounds(imageBounds)}>
-        Reset map view
-      </button>
+      <div className={styles.mapActions}>
+        {routeLegs.length > 0 ? (
+          <button type="button" className={styles.mapReset} onClick={fitRoute}>
+            Fit route
+          </button>
+        ) : null}
+        <button type="button" className={styles.mapReset} onClick={() => mapRef.current?.fitBounds(imageBounds)}>
+          Full map
+        </button>
+      </div>
     </div>
   );
 }
