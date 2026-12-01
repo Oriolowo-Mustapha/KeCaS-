@@ -8,6 +8,7 @@ using kecas.domain.fares;
 using kecas.domain.fleet;
 using kecas.domain.network;
 using kecas.domain.trips;
+using kecas.domain.users;
 using NSubstitute;
 
 namespace kecas.tests.Application;
@@ -18,6 +19,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
     private readonly IRouteRepository _routeRepository = Substitute.For<IRouteRepository>();
     private readonly IVehicleRepository _vehicleRepository = Substitute.For<IVehicleRepository>();
     private readonly IDriverRepository _driverRepository = Substitute.For<IDriverRepository>();
+    private readonly IUserRepository _userRepository = Substitute.For<IUserRepository>();
     private readonly IShiftRepository _shiftRepository = Substitute.For<IShiftRepository>();
     private readonly IBookingRepository _bookingRepository = Substitute.For<IBookingRepository>();
     private readonly IFareRepository _fareRepository = Substitute.For<IFareRepository>();
@@ -31,6 +33,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
         _routeRepository,
         _vehicleRepository,
         _driverRepository,
+        _userRepository,
         _shiftRepository,
         _bookingRepository,
         _fareRepository,
@@ -47,11 +50,15 @@ public sealed class AutoAssignBookingCommandHandlerTests
         var route = Route.Create("KK-GATE-SEN", "Main Gate to Senate", RouteCategory.Keke).Value;
         var emptyVehicle = Vehicle.Create("KK-001", "OGN101AA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
         var almostFullVehicle = Vehicle.Create("KK-014", "OGN421KA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
+        var driverUser = User.Create("Kemi Ade", "kemi@example.test", "test-hash").Value;
+        var driver = Driver.Create(driverUser.Id, Guid.NewGuid(), "LIC-014", DateOnly.FromDateTime(DateTime.UtcNow.AddYears(1))).Value;
 
         var emptyTrip = Trip.Schedule(
             route.Id, emptyVehicle.Id, Guid.NewGuid(), now.AddMinutes(1), now.AddMinutes(30), () => "TRP-0001", fareKobo: 20000).Value;
         var almostFullTrip = Trip.Schedule(
-            route.Id, almostFullVehicle.Id, Guid.NewGuid(), now.AddMinutes(5), now.AddMinutes(35), () => "TRP-1001", fareKobo: 20000).Value;
+            route.Id, almostFullVehicle.Id, driver.Id, now.AddMinutes(5), now.AddMinutes(35), () => "TRP-1001", fareKobo: 20000).Value;
+        _driverRepository.GetByIdAsync(driver.Id, Arg.Any<CancellationToken>()).Returns(driver);
+        _userRepository.GetByIdAsync(driverUser.Id, Arg.Any<CancellationToken>()).Returns(driverUser);
 
         _dateTimeProvider.UtcNow.Returns(now);
         _routeRepository.ListAsync(null, true, Arg.Any<CancellationToken>()).Returns([route]);
@@ -76,6 +83,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
         Assert.Equal("CONFIRMED", result.Value.Status);
         Assert.Equal(AutoAssignBookingCommandHandler.ModeFillingLoading, result.Value.AssignmentMode);
         Assert.Equal("KK-014", result.Value.VehicleCode);
+        Assert.Equal("Kemi", result.Value.DriverFirstName);
         Assert.Equal(0, result.Value.SeatsRemaining);
         Assert.Equal(40000, result.Value.TotalFareKobo);
     }
@@ -88,8 +96,10 @@ public sealed class AutoAssignBookingCommandHandlerTests
         var v1 = Vehicle.Create("KK-001", "OGN101AA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
         var v2 = Vehicle.Create("KK-002", "OGN102AA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
         var expiry = DateOnly.FromDateTime(now.AddMonths(6));
-        var d1 = Driver.Create(null, Guid.NewGuid(), "LIC-001", expiry).Value;
+        var driverUser = User.Create("Tunde Bello", "tunde@example.test", "test-hash").Value;
+        var d1 = Driver.Create(driverUser.Id, Guid.NewGuid(), "LIC-001", expiry).Value;
         var d2 = Driver.Create(null, Guid.NewGuid(), "LIC-002", expiry).Value;
+        _userRepository.GetByIdAsync(driverUser.Id, Arg.Any<CancellationToken>()).Returns(driverUser);
 
         var shift1 = Shift.CheckIn(d1, v1, now.AddHours(-2)).Value;
         var shift2 = Shift.CheckIn(d2, v2, now.AddHours(-1)).Value;
@@ -117,6 +127,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(AutoAssignBookingCommandHandler.ModeFifoNextDriver, result.Value.AssignmentMode);
         Assert.Equal("KK-001", result.Value.VehicleCode);
+        Assert.Equal("Tunde", result.Value.DriverFirstName);
         Assert.Equal(2, result.Value.SeatsRemaining);
         _tripRepository.Received(1).Add(Arg.Is<Trip>(t =>
             t.RouteId == route.Id

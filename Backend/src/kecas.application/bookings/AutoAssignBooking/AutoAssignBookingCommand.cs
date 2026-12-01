@@ -36,4 +36,5 @@ public sealed record AutoAssignBookingResult(
     int? FarePerSeatKobo,
     int? TotalFareKobo,
     string AssignmentMode,
-    DateTime? BoardingDeadlineUtc = null);
+    DateTime? BoardingDeadlineUtc = null,
+    string? DriverFirstName = null);

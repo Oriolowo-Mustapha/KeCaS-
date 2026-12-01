@@ -75,6 +75,7 @@ export interface AutoAssignBookingResponse {
   totalFareKobo: number | null;
   assignmentMode: "SELECTED_LOADING_VEHICLE" | "FILLING_LOADING_VEHICLE" | "FIFO_NEXT_DRIVER";
   boardingDeadlineUtc?: string | null;
+  driverFirstName?: string | null;
 }
 
 export interface LoadingVehicleItem {

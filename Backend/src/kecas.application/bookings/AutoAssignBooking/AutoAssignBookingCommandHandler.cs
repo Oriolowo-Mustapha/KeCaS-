@@ -9,12 +9,14 @@ using kecas.domain.fares;
 using kecas.domain.fleet;
 using kecas.domain.network;
 using kecas.domain.trips;
+using kecas.domain.users;
 
 internal sealed class AutoAssignBookingCommandHandler(
     ITripRepository tripRepository,
     IRouteRepository routeRepository,
     IVehicleRepository vehicleRepository,
     IDriverRepository driverRepository,
+    IUserRepository userRepository,
     IShiftRepository shiftRepository,
     IBookingRepository bookingRepository,
     IFareRepository fareRepository,
@@ -352,6 +354,7 @@ internal sealed class AutoAssignBookingCommandHandler(
                     status = newBooking.Status.ToStorageValue(),
                 }));
 
+            var driverFirstName = await GetDriverFirstNameAsync(selectedDriver, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
 
@@ -378,7 +381,8 @@ internal sealed class AutoAssignBookingCommandHandler(
                 unitFareKobo,
                 totalNewFareKobo,
                 ModeFifoNextDriver,
-                newBooking.BoardingDeadlineUtc));
+                newBooking.BoardingDeadlineUtc,
+                driverFirstName));
         }
         catch
         {
@@ -448,6 +452,10 @@ internal sealed class AutoAssignBookingCommandHandler(
                 status = booking.Status.ToStorageValue(),
             }));
 
+        var driver = candidate.DriverId is { } driverId
+            ? await driverRepository.GetByIdAsync(driverId, cancellationToken)
+            : null;
+        var driverFirstName = await GetDriverFirstNameAsync(driver, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await unitOfWork.CommitTransactionAsync(cancellationToken);
 
@@ -474,7 +482,19 @@ internal sealed class AutoAssignBookingCommandHandler(
             farePerSeatKobo,
             totalFareKobo,
             mode,
-            booking.BoardingDeadlineUtc));
+            booking.BoardingDeadlineUtc,
+            driverFirstName));
+    }
+
+    private async Task<string?> GetDriverFirstNameAsync(Driver? driver, CancellationToken cancellationToken)
+    {
+        if (driver?.UserId is not { } userId)
+        {
+            return null;
+        }
+
+        var user = await userRepository.GetByIdAsync(userId, cancellationToken);
+        return user?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
     }
 
     private static VehicleCategory MapRouteCategoryToVehicle(RouteCategory category) => category switch

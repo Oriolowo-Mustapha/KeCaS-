@@ -131,7 +131,6 @@ export function BookingClient({
   const [vehicleCategory, setVehicleCategory] = useState<VehicleChoice>(parseVehicle(initialVehicle));
   const [vehicleBoard, setVehicleBoard] = useState<VehicleBoardClassItem[]>([]);
   const [destinationLocation, setDestinationLocation] = useState<string>("");
-  const [preferredTripId, setPreferredTripId] = useState<string | null>(null);
   const [timingPreset, setTimingPreset] = useState<TimingPreset>(parseWhen(initialWhen));
   const [customTime, setCustomTime] = useState<string>(() => {
     const d = new Date(Date.now() + 20 * 60_000);
@@ -141,9 +140,12 @@ export function BookingClient({
   const [partySize, setPartySize] = useState(
     Number.isFinite(parsedSeats) && parsedSeats >= 1 && parsedSeats <= 8 ? parsedSeats : 1,
   );
-  const [bookingMsg, setBookingMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [bookingError, setBookingError] = useState<string | null>(null);
   const [bookingBusy, setBookingBusy] = useState(false);
   const [assignedRide, setAssignedRide] = useState<AutoAssignBookingResponse | null>(null);
+  const focusAssignedDriver = useCallback((heading: HTMLHeadingElement | null) => {
+    heading?.focus();
+  }, []);
 
   // Feedback form state
   const [fbKind, setFbKind] = useState<"COMPLAINT" | "SUGGESTION" | "PRAISE">("SUGGESTION");
@@ -209,37 +211,30 @@ export function BookingClient({
   const extraCustomLocations = locationFares.filter(
     (lf) => !FUNAAB_STOPS.some((s) => s.name.toLowerCase() === lf.location.toLowerCase()),
   );
-  const loadingVehicles = (selectedClass?.loadingVehicles ?? []).filter(
-    (v) => v.seatsRemaining >= clampedSeats,
-  );
   const unitFareKobo = matchedLocationFare?.fareKobo ?? selectedClass?.fareKobo ?? null;
   const estimatedTotalKobo = unitFareKobo ? unitFareKobo * clampedSeats : null;
 
   async function onAutoAssignRide(e: FormEvent) {
     e.preventDefault();
-    setBookingMsg(null);
-    setAssignedRide(null);
+    if (!user || bookingBusy || assignedRide) return;
+
+    setBookingError(null);
     setBookingBusy(true);
     const scheduledForUtc = computeScheduledIso(timingPreset, customTime);
     const res = await autoAssignBooking({
       vehicleCategory,
       partySize: clampedSeats,
-      preferredTripId: timingPreset === "now" ? preferredTripId : null,
       scheduledForUtc,
       destinationLocation: destinationLocation || null,
     });
     setBookingBusy(false);
 
     if (!res.ok) {
-      setBookingMsg({ kind: "err", text: res.message });
+      setBookingError(res.message);
       return;
     }
 
     setAssignedRide(res.data);
-    setBookingMsg({
-      kind: "ok",
-      text: `Ride confirmed! Vehicle ${res.data.vehicleCode} (${res.data.vehiclePlate}) · Ride code ${res.data.rideCode}.`,
-    });
     loadBookings();
     refreshBoard();
   }
@@ -249,7 +244,7 @@ export function BookingClient({
     if (res.ok) {
       loadBookings();
     } else {
-      setBookingMsg({ kind: "err", text: res.message });
+      setBookingError(res.message);
     }
   }
 
@@ -321,7 +316,7 @@ export function BookingClient({
         <div>
           <h1 className={styles.pageTitle} id="passenger-desk-title">Board a ride &amp; feedback</h1>
           <p className={styles.pageSub}>
-            Pick your vehicle type, choose a live loading vehicle or departure time, pay, and go board at the park.
+            Choose your ride details and KeCaS will assign a driver. Then pay and board at the park.
           </p>
         </div>
         {!user && authLoaded ? (
@@ -375,7 +370,7 @@ export function BookingClient({
       {tab === "book" ? (
         <div className={styles.splitGrid}>
           <div className={styles.card}>
-            <div className={styles.cardTitle}>1. Pick vehicle, timing &amp; live bay</div>
+            {!assignedRide ? <h2 id="ride-details-title" className={styles.cardTitle}>Ride details</h2> : null}
             {!user && authLoaded ? (
               <div className={styles.signInPrompt}>
                 <p>Sign in or create a passenger account to book and pay for a ride.</p>
@@ -394,89 +389,85 @@ export function BookingClient({
                   </Link>
                 </div>
               </div>
+            ) : assignedRide ? (
+              <div className={styles.boardingPass} role="region" aria-label="Assigned ride summary" style={{ marginBottom: "1rem" }}>
+                <div className={styles.boardingPassMeta} style={{ gridColumn: "1 / -1" }}>
+                  <div className={styles.cardTitle}>
+                    <h2 tabIndex={-1} ref={focusAssignedDriver}>
+                      {assignedRide.driverFirstName ? `Your driver is ${assignedRide.driverFirstName}` : "Driver assigned"}
+                    </h2>
+                    <span className={`${styles.badge} ${styles.badgeOk}`}>{assignedRide.rideCode}</span>
+                  </div>
+                  <p className={styles.pageSub}>
+                    Vehicle {assignedRide.vehicleCode} ({assignedRide.vehiclePlate}) ·{" "}
+                    <strong>
+                      Boarding countdown: {formatCountdown(assignedRide.boardingDeadlineUtc ?? assignedRide.startsAtUtc, nowMs)}
+                    </strong>
+                    {assignedRide.totalFareKobo !== null
+                      ? ` · Total: ${formatNaira(assignedRide.totalFareKobo)}`
+                      : ""}
+                  </p>
+                  <div className={styles.btnRow} style={{ marginTop: "0.75rem" }}>
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      disabled={payBusyId === assignedRide.bookingId}
+                      onClick={() => {
+                        setTab("mine");
+                        onPayWithBachs(assignedRide.bookingId);
+                      }}
+                    >
+                      {assignedRide.totalFareKobo !== null
+                        ? `Pay ${formatNaira(assignedRide.totalFareKobo)} now`
+                        : "Pay with Bachs"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={() => {
+                        setPassBooking({
+                          id: assignedRide.bookingId,
+                          bookingCode: assignedRide.bookingCode,
+                          passengerId: user?.id ?? "",
+                          tripId: assignedRide.tripId,
+                          tripCode: assignedRide.tripCode,
+                          routeCode: assignedRide.routeCode,
+                          vehicleCode: assignedRide.vehicleCode,
+                          vehiclePlate: assignedRide.vehiclePlate,
+                          vehicleCategory: assignedRide.vehicleCategory,
+                          farePerSeatKobo: assignedRide.farePerSeatKobo,
+                          pickupStopId: null,
+                          dropoffStopId: null,
+                          partySize: clampedSeats,
+                          status: assignedRide.status,
+                          rideCode: assignedRide.rideCode,
+                          decisionReason: null,
+                          createdAtUtc: new Date().toISOString(),
+                          tripStartsAtUtc: assignedRide.startsAtUtc,
+                          boardingDeadlineUtc: assignedRide.boardingDeadlineUtc ?? assignedRide.startsAtUtc,
+                        });
+                        setTab("mine");
+                      }}
+                    >
+                      Open Boarding Pass QR
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={() => setAssignedRide(null)}
+                    >
+                      Book another ride
+                    </button>
+                  </div>
+                </div>
+              </div>
             ) : (
-              <form onSubmit={onAutoAssignRide}>
-                {bookingMsg ? (
-                  <div
-                    className={`${styles.alert} ${bookingMsg.kind === "ok" ? styles.alertOk : styles.alertError}`}
-                    role={bookingMsg.kind === "err" ? "alert" : "status"}
-                  >
-                    {bookingMsg.text}
+              <form onSubmit={onAutoAssignRide} aria-labelledby="ride-details-title" aria-busy={bookingBusy}>
+                {bookingError ? (
+                  <div className={`${styles.alert} ${styles.alertError}`} role="alert">
+                    {bookingError}
                   </div>
                 ) : null}
-
-                {assignedRide ? (
-                  <div className={styles.boardingPass} role="region" aria-label="Assigned ride summary" style={{ marginBottom: "1rem" }}>
-                    <div className={styles.boardingPassMeta} style={{ gridColumn: "1 / -1" }}>
-                      <div className={styles.cardTitle}>
-                        <span>
-                          Assigned: {assignedRide.vehicleCode} ({assignedRide.vehiclePlate})
-                        </span>
-                        <span className={`${styles.badge} ${styles.badgeOk}`}>{assignedRide.rideCode}</span>
-                      </div>
-                      <p className={styles.pageSub}>
-                        {assignedRide.assignmentMode === "SELECTED_LOADING_VEHICLE"
-                          ? "Selected live loading vehicle"
-                          : assignedRide.assignmentMode === "FILLING_LOADING_VEHICLE"
-                            ? "Pooled into almost-full loading vehicle"
-                            : "Assigned next free driver in FIFO queue"}{" "}
-                        · {assignedRide.seatsRemaining} seat(s) left ·{" "}
-                        <strong>
-                          Boarding countdown: {formatCountdown(assignedRide.boardingDeadlineUtc ?? assignedRide.startsAtUtc, nowMs)}
-                        </strong>
-                        {assignedRide.totalFareKobo !== null
-                          ? ` · Total: ${formatNaira(assignedRide.totalFareKobo)}`
-                          : ""}
-                      </p>
-                      <div className={styles.btnRow} style={{ marginTop: "0.75rem" }}>
-                        <button
-                          type="button"
-                          className={styles.btnPrimary}
-                          disabled={payBusyId === assignedRide.bookingId}
-                          onClick={() => {
-                            setTab("mine");
-                            onPayWithBachs(assignedRide.bookingId);
-                          }}
-                        >
-                          {assignedRide.totalFareKobo !== null
-                            ? `Pay ${formatNaira(assignedRide.totalFareKobo)} now`
-                            : "Pay with Bachs"}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.btnSecondary}
-                          onClick={() => {
-                            setPassBooking({
-                              id: assignedRide.bookingId,
-                              bookingCode: assignedRide.bookingCode,
-                              passengerId: user?.id ?? "",
-                              tripId: assignedRide.tripId,
-                              tripCode: assignedRide.tripCode,
-                              routeCode: assignedRide.routeCode,
-                              vehicleCode: assignedRide.vehicleCode,
-                              vehiclePlate: assignedRide.vehiclePlate,
-                              vehicleCategory: assignedRide.vehicleCategory,
-                              farePerSeatKobo: assignedRide.farePerSeatKobo,
-                              pickupStopId: null,
-                              dropoffStopId: null,
-                              partySize: clampedSeats,
-                              status: assignedRide.status,
-                              rideCode: assignedRide.rideCode,
-                              decisionReason: null,
-                              createdAtUtc: new Date().toISOString(),
-                              tripStartsAtUtc: assignedRide.startsAtUtc,
-                              boardingDeadlineUtc: assignedRide.boardingDeadlineUtc ?? assignedRide.startsAtUtc,
-                            });
-                            setTab("mine");
-                          }}
-                        >
-                          Open Boarding Pass QR
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-
                 <div className={styles.formGrid}>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="bk-vehicle">
@@ -490,9 +481,7 @@ export function BookingClient({
                         const next = e.target.value as VehicleChoice;
                         setVehicleCategory(next);
                         setDestinationLocation("");
-                        setPreferredTripId(null);
-                        setAssignedRide(null);
-                        setBookingMsg(null);
+                        setBookingError(null);
                       }}
                       disabled={bookingBusy}
                     >
@@ -516,10 +505,8 @@ export function BookingClient({
                       id="bk-seats"
                       className={styles.select}
                       value={clampedSeats}
-                      onChange={(e) => {
-                        setPartySize(Number(e.target.value));
-                        setPreferredTripId(null);
-                      }}
+                      onChange={(e) => setPartySize(Number(e.target.value))}
+                      disabled={bookingBusy}
                     >
                       {Array.from({ length: maxSeats }, (_, idx) => idx + 1).map((n) => (
                         <option key={n} value={n}>
@@ -538,6 +525,7 @@ export function BookingClient({
                       className={styles.select}
                       value={destinationLocation}
                       onChange={(e) => setDestinationLocation(e.target.value)}
+                      disabled={bookingBusy}
                     >
                       <option value="">
                         Standard campus ride
@@ -571,10 +559,8 @@ export function BookingClient({
                       id="bk-timing"
                       className={styles.select}
                       value={timingPreset}
-                      onChange={(e) => {
-                        setTimingPreset(e.target.value as TimingPreset);
-                        setPreferredTripId(null);
-                      }}
+                      onChange={(e) => setTimingPreset(e.target.value as TimingPreset)}
+                      disabled={bookingBusy}
                     >
                       <option value="now">Board now (10 min loading window)</option>
                       <option value="15">Schedule in 15 minutes</option>
@@ -596,62 +582,24 @@ export function BookingClient({
                         className={styles.input}
                         value={customTime}
                         onChange={(e) => setCustomTime(e.target.value)}
+                        disabled={bookingBusy}
                         required
                       />
                     </div>
                   ) : null}
                 </div>
 
-                {timingPreset === "now" ? (
-                  <div className={styles.bookingRoute}>
-                    <div className={styles.cardTitle}>
-                      <span>2. Live loading {vehicleCategory.toLowerCase()}s at the park</span>
-                      <span className={styles.mono}>
-                        {selectedClass ? `${selectedClass.freeVehiclesInQueue} free in queue` : ""}
-                      </span>
-                    </div>
-                    <div className={styles.btnRow} style={{ flexWrap: "wrap", gap: "0.5rem" }}>
-                      <button
-                        type="button"
-                        className={preferredTripId === null ? styles.btnPrimary : styles.btnSecondary}
-                        onClick={() => setPreferredTripId(null)}
-                      >
-                        Auto-pick best loading / next driver (FIFO)
-                      </button>
-                      {loadingVehicles.map((lv) => (
-                        <button
-                          key={lv.tripId}
-                          type="button"
-                          className={preferredTripId === lv.tripId ? styles.btnPrimary : styles.btnSecondary}
-                          onClick={() => setPreferredTripId(lv.tripId)}
-                        >
-                          {lv.vehicleCode} ({lv.vehiclePlate}) · {lv.seatsTaken}/{lv.capacity} filled · {formatCountdown(lv.startsAtUtc, nowMs)}
-                        </button>
-                      ))}
-                    </div>
-                    {loadingVehicles.length === 0 ? (
-                      <p className={styles.fieldHint} style={{ marginTop: "0.5rem" }}>
-                        No {vehicleCategory.toLowerCase()} is currently loading — confirming will dispatch the next free driver in FIFO queue with a 10-minute boarding window.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className={styles.fieldHint} role="status">
-                    Scheduled ride: a free {vehicleCategory.toLowerCase()} driver will be reserved for your selected departure time.
-                  </p>
-                )}
-
                 <div className={styles.formActions}>
                   <button
                     type="submit"
                     className={styles.btnPrimary}
-                    disabled={bookingBusy}
+                    disabled={!user || bookingBusy}
                   >
                     {bookingBusy
-                      ? "Confirming ride…"
+                      ? "Assigning driver…"
                       : estimatedTotalKobo !== null
-                        ? `Confirm & proceed to pay (${formatNaira(estimatedTotalKobo)})`
-                        : "Confirm & assign ride"}
+                        ? `Confirm ride (${formatNaira(estimatedTotalKobo)})`
+                        : "Confirm ride"}
                   </button>
                 </div>
               </form>
