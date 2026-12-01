@@ -749,6 +749,71 @@
   }
 }
 
+.bottomNav {
+  display: none;
+}
+
+@media (max-width: 48rem) {
+  .sheet {
+    padding-block-end: 5.25rem;
+  }
+
+  .bottomNav {
+    position: fixed;
+    z-index: 30;
+    inset: auto 0 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    border-block-start: 1px solid var(--border);
+    background: var(--color-forest);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .bottomNavItem {
+    display: grid;
+    place-items: center;
+    min-block-size: 3.25rem;
+    padding-inline: 0.35rem;
+    border: 0;
+    background: transparent;
+    color: rgb(248 243 232 / 78%);
+    font-size: 0.72rem;
+    font-weight: 500;
+    text-align: center;
+    text-decoration: none;
+    line-height: 1.2;
+  }
+
+  .bottomNavItemActive {
+    color: var(--color-sand-light);
+    font-weight: 700;
+    box-shadow: inset 0 2px 0 var(--color-electric);
+  }
+}
+
+@media print {
+  .sidebar,
+  .topbar,
+  .bottomNav,
+  .tabBar,
+  .toolbar,
+  .menuBackdrop,
+  .btnPrimary,
+  .btnSecondary,
+  .btnDanger {
+    display: none !important;
+  }
+
+  .frame {
+    display: block;
+  }
+
+  .sheet {
+    padding: 0;
+    background: #ffffff;
+  }
+}
+
 @media (max-width: 62rem) {
   .splitGrid {
     grid-template-columns: minmax(0, 1fr);

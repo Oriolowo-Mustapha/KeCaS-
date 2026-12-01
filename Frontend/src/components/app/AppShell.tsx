@@ -158,6 +158,34 @@ export function AppShell({ scopeLabel, nav, user, children }: Props) {
       </header>
 
       <main className={styles.sheet}>{children}</main>
+
+      <nav className={styles.bottomNav} aria-label="Mobile quick navigation">
+        {nav.slice(0, 4).map((item) => {
+          const active =
+            item.href === "/app"
+              ? pathname === "/app"
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`${styles.bottomNavItem} ${active ? styles.bottomNavItemActive : ""}`}
+              aria-current={active ? "page" : undefined}
+            >
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+        {nav.length > 4 ? (
+          <button
+            type="button"
+            className={styles.bottomNavItem}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span>More</span>
+          </button>
+        ) : null}
+      </nav>
     </div>
   );
 }

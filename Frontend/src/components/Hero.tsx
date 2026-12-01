@@ -50,6 +50,7 @@ export function Hero({ rows }: { rows: BoardRow[] | null }) {
         </Link>
         <div className={styles.topLinks}>
           <a href="#routes">Routes and fares</a>
+          <a href="#explore">Campus map</a>
           <a href="#verify">Vehicle check</a>
           <Link href="/book">Passenger desk</Link>
           <Link href="/signup">Sign up</Link>

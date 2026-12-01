@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, IBM_Plex_Mono, Libre_Franklin } from "next/font/google";
+import { PwaRegistrar } from "@/components/PwaRegistrar";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -20,10 +21,21 @@ const ibmPlexMono = IBM_Plex_Mono({
   weight: ["400", "500"],
 });
 
+export const viewport: Viewport = {
+  themeColor: "#173b2d",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   title: "KeCaS: keke, cab & shuttle for FUNAAB",
   description:
     "Campus transport for FUNAAB: find your route, book a seat, and check any vehicle's plate before you board.",
+  appleWebApp: {
+    capable: true,
+    title: "KeCaS",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export default function RootLayout({
@@ -35,7 +47,10 @@ export default function RootLayout({
       className={`${bricolage.variable} ${libreFranklin.variable} ${ibmPlexMono.variable}`}
       data-scroll-behavior="smooth"
     >
-      <body>{children}</body>
+      <body>
+        <PwaRegistrar />
+        {children}
+      </body>
     </html>
   );
 }

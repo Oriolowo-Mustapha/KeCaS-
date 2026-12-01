@@ -1,4 +1,5 @@
 import { Hero } from "@/components/Hero";
+import { CampusRouteMap } from "@/components/CampusRouteMap";
 import { VerifySection } from "@/components/VerifySection";
 import { SlipSection } from "@/components/SlipSection";
 import { NoticesSection } from "@/components/NoticesSection";
@@ -23,6 +24,7 @@ export default async function Home() {
     <>
       <main className={styles.main} id="top">
         <Hero rows={rows} />
+        <CampusRouteMap routes={routes ?? []} fares={fares ?? []} />
         <VerifySection />
         <SlipSection />
         <NoticesSection notices={notices} />
