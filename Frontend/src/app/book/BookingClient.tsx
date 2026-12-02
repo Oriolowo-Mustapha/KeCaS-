@@ -5,11 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app/AppShell";
 import { LiveBadge } from "@/components/app/LiveBadge";
-import { QrCodeSvg } from "@/components/QrCodeSvg";
 import { useTransitStream } from "@/components/app/useTransitStream";
 import { dashboardPathFor, isStaffRole } from "@/lib/auth-validation";
 import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
-import { buildBoardingPassPayload } from "@/lib/qr-svg";
+import { RideDocumentDialog, type RideDocument } from "./RideDocumentDialog";
 import { FUNAAB_STOPS } from "@/lib/funaab-router";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
@@ -120,12 +119,10 @@ export function BookingClient({
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [payments, setPayments] = useState<MyPaymentItem[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
-  const [passBooking, setPassBooking] = useState<BookingItem | null>(null);
-  const [receiptPayment, setReceiptPayment] = useState<MyPaymentItem | null>(null);
+  const [rideDocument, setRideDocument] = useState<RideDocument | null>(null);
   const [pendingCheckout, setPendingCheckout] = useState<BachsCheckoutResponse | null>(null);
   const [payBusyId, setPayBusyId] = useState<string | null>(null);
   const [payMsg, setPayMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
 
   // Vehicle-first booking state
   const [vehicleCategory, setVehicleCategory] = useState<VehicleChoice>(parseVehicle(initialVehicle));
@@ -424,29 +421,13 @@ export function BookingClient({
                     <button
                       type="button"
                       className={styles.btnSecondary}
+                      aria-haspopup="dialog"
                       onClick={() => {
-                        setPassBooking({
-                          id: assignedRide.bookingId,
-                          bookingCode: assignedRide.bookingCode,
-                          passengerId: user?.id ?? "",
-                          tripId: assignedRide.tripId,
-                          tripCode: assignedRide.tripCode,
-                          routeCode: assignedRide.routeCode,
-                          vehicleCode: assignedRide.vehicleCode,
-                          vehiclePlate: assignedRide.vehiclePlate,
-                          vehicleCategory: assignedRide.vehicleCategory,
-                          farePerSeatKobo: assignedRide.farePerSeatKobo,
-                          pickupStopId: null,
-                          dropoffStopId: null,
-                          partySize: clampedSeats,
-                          status: assignedRide.status,
-                          rideCode: assignedRide.rideCode,
-                          decisionReason: null,
-                          createdAtUtc: new Date().toISOString(),
-                          tripStartsAtUtc: assignedRide.startsAtUtc,
-                          boardingDeadlineUtc: assignedRide.boardingDeadlineUtc ?? assignedRide.startsAtUtc,
+                        setRideDocument({
+                          kind: "pass",
+                          driverFirstName: assignedRide.driverFirstName,
+                          ride: { ...assignedRide, partySize: clampedSeats, tripStartsAtUtc: assignedRide.startsAtUtc },
                         });
-                        setTab("mine");
                       }}
                     >
                       Open Boarding Pass QR
@@ -752,10 +733,8 @@ export function BookingClient({
                               <button
                                 type="button"
                                 className={styles.btnSecondary}
-                                onClick={() => {
-                                  setPassBooking(b);
-                                  setCopiedCode(false);
-                                }}
+                                aria-haspopup="dialog"
+                                onClick={() => setRideDocument({ kind: "pass", ride: b })}
                               >
                                 Boarding pass
                               </button>
@@ -764,7 +743,8 @@ export function BookingClient({
                               <button
                                 type="button"
                                 className={styles.btnSecondary}
-                                onClick={() => setReceiptPayment(paid)}
+                                aria-haspopup="dialog"
+                                onClick={() => setRideDocument({ kind: "receipt", ride: b, payment: paid })}
                               >
                                 Receipt
                               </button>
@@ -797,86 +777,6 @@ export function BookingClient({
             </div>
           )}
 
-          {passBooking && passBooking.rideCode ? (
-            <div className={styles.boardingPass} role="region" aria-label="Digital boarding pass">
-              <div className={styles.boardingPassQr}>
-                <QrCodeSvg
-                  value={buildBoardingPassPayload(passBooking.bookingCode, passBooking.rideCode)}
-                  size={160}
-                  label={`QR boarding pass for ${passBooking.bookingCode}`}
-                />
-              </div>
-              <div className={styles.boardingPassMeta}>
-                <div className={styles.cardTitle}>
-                  <span>Digital boarding pass</span>
-                  <button
-                    type="button"
-                    className={styles.btnSecondary}
-                    onClick={() => setPassBooking(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-                <div className={styles.rideCodeBig}>{passBooking.rideCode}</div>
-                <p>
-                  Booking <span className={styles.mono}>{passBooking.bookingCode}</span> ·{" "}
-                  <strong>{passBooking.partySize}</strong> seat{passBooking.partySize === 1 ? "" : "s"} ·{" "}
-                  <span className={statusBadgeClass(passBooking.status)}>{passBooking.status}</span>
-                </p>
-                <p className={styles.pageSub}>
-                  Show this QR code or ride code to your driver or rank operator when boarding.
-                </p>
-                <div className={styles.btnRow}>
-                  <button
-                    type="button"
-                    className={styles.btnSecondary}
-                    onClick={() => {
-                      navigator.clipboard?.writeText(passBooking.rideCode ?? "");
-                      setCopiedCode(true);
-                    }}
-                  >
-                    {copiedCode ? "Ride code copied" : "Copy ride code"}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.btnSecondary}
-                    onClick={() => window.print()}
-                  >
-                    Print pass
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          {receiptPayment ? (
-            <div className={styles.boardingPass} role="region" aria-label="Payment receipt">
-              <div className={styles.boardingPassMeta} style={{ gridColumn: "1 / -1" }}>
-                <div className={styles.cardTitle}>
-                  <span>Payment receipt</span>
-                  <button
-                    type="button"
-                    className={styles.btnSecondary}
-                    onClick={() => setReceiptPayment(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-                <div className={styles.rideCodeBig}>{formatNaira(receiptPayment.amountKobo)}</div>
-                <p>
-                  Booking <span className={styles.mono}>{receiptPayment.bookingCode}</span> · Ref{" "}
-                  <span className={styles.mono}>{receiptPayment.reference ?? "—"}</span> · Method:{" "}
-                  <strong>{receiptPayment.method}</strong> · Recorded{" "}
-                  {formatDateTime(receiptPayment.recordedAtUtc)}
-                </p>
-                <div className={styles.btnRow}>
-                  <button type="button" className={styles.btnSecondary} onClick={() => window.print()}>
-                    Print receipt
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
         </div>
       ) : null}
 
@@ -968,6 +868,9 @@ export function BookingClient({
             </div>
           </form>
         </div>
+      ) : null}
+      {rideDocument ? (
+        <RideDocumentDialog document={rideDocument} onClose={() => setRideDocument(null)} />
       ) : null}
     </AppShell>
   );

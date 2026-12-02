@@ -1,0 +1,92 @@
+.dialog {
+  inline-size: min(38rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid var(--color-forest);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+}
+
+.dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(16 43 33 / 60%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.header h1 {
+  font-size: clamp(1.35rem, 4vw, 1.75rem);
+}
+
+.passSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.passSummary > div:last-child {
+  flex: 1 1 13rem;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.875rem 1.5rem;
+  margin: 1.25rem 0;
+  padding-block: 1rem;
+  border-block: 1px solid var(--border);
+}
+
+.details dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.actions p:not(:empty) {
+  margin-block-start: 0.5rem;
+}
+
+@media print {
+  body:has(.dialog[open]) > :not(:has(.dialog[open])),
+  main:has(> .dialog[open]) > :not(.dialog),
+  .actions,
+  .header form {
+    display: none !important;
+  }
+
+  .dialog[open] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border: 0;
+    background: white;
+    overflow: visible;
+  }
+
+  .dialog::backdrop {
+    background: transparent;
+  }
+}
