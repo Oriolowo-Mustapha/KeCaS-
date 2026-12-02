@@ -1,0 +1,139 @@
+.wrapper {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  margin-bottom: 1rem;
+  pointer-events: none;
+  max-width: calc(100vw - 1.5rem);
+}
+
+@media (min-width: 640px) {
+  .wrapper {
+    bottom: auto;
+    top: 0;
+    margin-bottom: 0;
+    padding-top: 0.85rem;
+  }
+}
+
+.pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: 9999px;
+  background: rgba(248, 243, 232, 0.86);
+  border: 1px solid rgba(23, 59, 45, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 10px 28px -8px rgba(16, 43, 33, 0.22),
+    0 2px 6px rgba(16, 43, 33, 0.08);
+}
+
+.link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.58rem 0.95rem;
+  border-radius: 9999px;
+  color: rgba(23, 59, 45, 0.82);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 180ms ease, background-color 180ms ease;
+}
+
+.link:hover {
+  color: var(--color-electric-ink);
+}
+
+.linkActive {
+  color: var(--color-forest);
+  background: rgba(23, 59, 45, 0.06);
+}
+
+.labelDesktop {
+  display: none;
+}
+
+.iconMobile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 768px) {
+  .link {
+    padding: 0.6rem 1.15rem;
+  }
+
+  .labelDesktop {
+    display: inline;
+  }
+
+  .iconMobile {
+    display: none;
+  }
+}
+
+.lampBackdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: 9999px;
+  background: rgba(155, 54, 232, 0.08);
+  z-index: -1;
+}
+
+.lampBar {
+  position: absolute;
+  top: -0.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2rem;
+  height: 0.22rem;
+  background: var(--color-electric);
+  border-radius: 9999px 9999px 0 0;
+}
+
+.glowLg {
+  position: absolute;
+  width: 3rem;
+  height: 1.5rem;
+  background: rgba(155, 54, 232, 0.28);
+  border-radius: 9999px;
+  filter: blur(10px);
+  top: -0.5rem;
+  left: -0.5rem;
+}
+
+.glowMd {
+  position: absolute;
+  width: 2rem;
+  height: 1.25rem;
+  background: rgba(155, 54, 232, 0.24);
+  border-radius: 9999px;
+  filter: blur(8px);
+  top: -0.25rem;
+  left: 0;
+}
+
+.glowSm {
+  position: absolute;
+  width: 1rem;
+  height: 1rem;
+  background: rgba(155, 54, 232, 0.3);
+  border-radius: 9999px;
+  filter: blur(4px);
+  top: 0;
+  left: 0.5rem;
+}

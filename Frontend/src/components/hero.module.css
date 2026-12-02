@@ -5,6 +5,12 @@
   background: var(--color-sand);
 }
 
+@media (min-width: 640px) {
+  .header {
+    padding-top: 3.75rem;
+  }
+}
+
 .topBar {
   inline-size: min(100%, var(--content-max));
   min-block-size: 4.25rem;

@@ -636,7 +636,9 @@ export const createDriver = (body: {
   operatorId?: string | null;
   licenceNumber?: string | null;
   licenceExpiry: string;
-}) => apiFetch<{ id: string; licenceNumber?: string }>("/api/v1/drivers", { method: "POST", body });
+}) => apiFetch<{ id: string; licenceNumber?: string; welcomeEmailSent?: boolean | null }>(
+  "/api/v1/drivers", { method: "POST", body },
+);
 
 export const updateDriver = (
   id: string,

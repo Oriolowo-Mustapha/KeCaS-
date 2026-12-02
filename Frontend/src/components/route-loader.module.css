@@ -1,0 +1,47 @@
+.barTrack {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 100;
+  pointer-events: none;
+  background: rgba(155, 54, 232, 0.14);
+}
+
+.barFill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--color-electric), #c986ff);
+  box-shadow: 0 0 12px rgba(155, 54, 232, 0.55);
+}
+
+.pill {
+  position: fixed;
+  top: 0.9rem;
+  right: 1rem;
+  z-index: 95;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.78rem;
+  border-radius: 9999px;
+  background: rgba(16, 43, 33, 0.92);
+  color: var(--color-sand-light);
+  border: 1px solid rgba(248, 243, 232, 0.18);
+  font-size: 0.78rem;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 20px rgba(16, 43, 33, 0.25);
+  pointer-events: none;
+}
+
+.spinner {
+  animation: spin 0.9s linear infinite;
+  color: #d69bff;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

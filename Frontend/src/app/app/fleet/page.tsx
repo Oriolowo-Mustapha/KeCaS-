@@ -287,12 +287,12 @@ export default function FleetFaresPage() {
       setMsg({ kind: "err", text: res.message });
       return;
     }
-    setMsg({
-      kind: "ok",
-      text: res.data.licenceNumber
-        ? `Driver registered (${res.data.licenceNumber}).`
-        : "Driver registered.",
-    });
+    const registration = res.data.licenceNumber
+      ? `Driver registered (${res.data.licenceNumber}).`
+      : "Driver registered.";
+    setMsg(res.data.welcomeEmailSent === false
+      ? { kind: "err", text: `${registration} The welcome email could not be sent. The driver can request a new password link from sign-in.` }
+      : { kind: "ok", text: res.data.welcomeEmailSent ? `${registration} Welcome email sent.` : registration });
     setDriverName("");
     setDriverEmail("");
     setDriverPhone("");
@@ -704,7 +704,7 @@ export default function FleetFaresPage() {
           {canManageDrivers ? (
             <div className={styles.card}>
               <div className={styles.cardTitle}>Add driver</div>
-              <p className={styles.pageSub}>Use the driver’s sign-in email if they already have a driver account.</p>
+              <p className={styles.pageSub}>Use an address the driver can access. KeCaS sends sign-in instructions to this address.</p>
               <form onSubmit={onCreateDriver}>
                 <div className={styles.formGrid}>
                   <div className={styles.field}>

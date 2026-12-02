@@ -14,4 +14,4 @@ public sealed record CreateDriverCommand(
     string? Email = null,
     string? Phone = null) : ICommand<CreateDriverResult>;
 
-public sealed record CreateDriverResult(Guid Id, string LicenceNumber);
+public sealed record CreateDriverResult(Guid Id, string LicenceNumber, bool? WelcomeEmailSent = null);

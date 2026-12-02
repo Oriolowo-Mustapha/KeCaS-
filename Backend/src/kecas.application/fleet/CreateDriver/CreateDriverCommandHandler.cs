@@ -1,17 +1,27 @@
 ﻿namespace kecas.application.fleet.CreateDriver;
 
+using System.Security.Cryptography;
 using System.Text.Json;
+using kecas.application.abstractions.authentication;
+using kecas.application.abstractions.clock;
 using kecas.application.abstractions.data;
 
 internal sealed class CreateDriverCommandHandler(
     IDriverRepository driverRepository,
     IOperatorRepository operatorRepository,
     IUserRepository userRepository,
+    IRoleRepository roleRepository,
+    IPasswordHasher passwordHasher,
+    IPasswordResetTokenService resetTokens,
+    IDateTimeProvider clock,
+    IAccountEmailSender emailSender,
     IAuditWriter auditWriter,
     IUnitOfWork unitOfWork)
     : ICommandHandler<CreateDriverCommand, CreateDriverResult>
 {
     private const string LicencePrefix = "FUNAAB-DRV-";
+    private static readonly Error EmailUnavailable = new(
+        "Driver.OnboardingEmailUnavailable", "Driver invitations are unavailable. Ask an administrator to configure email delivery.");
 
     public async Task<Result<CreateDriverResult>> Handle(CreateDriverCommand command, CancellationToken cancellationToken)
     {
@@ -40,16 +50,55 @@ internal sealed class CreateDriverCommandHandler(
             : command.LicenceNumber.Trim().ToUpperInvariant();
 
         var userId = command.UserId;
+        User? driverUser = null;
+        var isNewAccount = false;
         if (userId is null && !string.IsNullOrWhiteSpace(command.Email))
         {
-            var user = await userRepository.GetByEmailAsync(command.Email.Trim().ToLowerInvariant(), cancellationToken);
-            if (user?.Roles.Any(role => role.Code == "DRIVER") == true)
+            var address = Email.Create(command.Email);
+            if (address.IsFailure)
             {
-                userId = user.Id;
+                return Result.Failure<CreateDriverResult>(address.Error);
             }
+
+            driverUser = await userRepository.GetByEmailAsync(address.Value.Value, cancellationToken);
+            if (driverUser is not null && !driverUser.Roles.Any(role => role.Code == "DRIVER"))
+            {
+                return Result.Failure<CreateDriverResult>(UserErrors.EmailDuplicate);
+            }
+
+            if (driverUser is null)
+            {
+                if (!emailSender.IsConfigured)
+                {
+                    return Result.Failure<CreateDriverResult>(EmailUnavailable);
+                }
+
+                var driverRole = await roleRepository.GetByCodeAsync("DRIVER", cancellationToken);
+                if (driverRole is null)
+                {
+                    return Result.Failure<CreateDriverResult>(RoleErrors.NotFound);
+                }
+
+                var userResult = User.Create(command.Name ?? string.Empty, address.Value.Value,
+                    passwordHasher.Hash(Convert.ToHexString(RandomNumberGenerator.GetBytes(32))), command.Phone);
+                if (userResult.IsFailure)
+                {
+                    return Result.Failure<CreateDriverResult>(userResult.Error);
+                }
+
+                driverUser = userResult.Value;
+                driverUser.AssignRole(driverRole);
+                isNewAccount = true;
+            }
+
+            userId = driverUser.Id;
+        }
+        else if (userId is { } existingId && !string.IsNullOrWhiteSpace(command.Email))
+        {
+            driverUser = await userRepository.GetByIdAsync(existingId, cancellationToken);
         }
 
-        if (userId is { } linkedId && await driverRepository.GetByUserIdAsync(linkedId, cancellationToken) is not null)
+        if (!isNewAccount && userId is { } linkedId && await driverRepository.GetByUserIdAsync(linkedId, cancellationToken) is not null)
         {
             return Result.Failure<CreateDriverResult>(DriverErrors.AccountAlreadyLinked);
         }
@@ -68,6 +117,10 @@ internal sealed class CreateDriverCommandHandler(
         }
 
         var driver = driverResult.Value;
+        if (isNewAccount)
+        {
+            userRepository.Add(driverUser!);
+        }
         driverRepository.Add(driver);
 
         auditWriter.Append(
@@ -87,7 +140,17 @@ internal sealed class CreateDriverCommandHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Result.Success(new CreateDriverResult(driver.Id, driver.LicenceNumber));
+        bool? welcomeEmailSent = null;
+        if (driverUser is { Status: UserStatus.Active } && driverUser.Roles.Any(role => role.Code == "DRIVER"))
+        {
+            var token = isNewAccount
+                ? resetTokens.GenerateToken(driverUser.Id, driverUser.PasswordHash, clock.UtcNow)
+                : null;
+            welcomeEmailSent = await emailSender.SendAsync(driverUser.Email.Value, driverUser.FullName, token,
+                driverWelcome: true, CancellationToken.None);
+        }
+
+        return Result.Success(new CreateDriverResult(driver.Id, driver.LicenceNumber, welcomeEmailSent));
     }
 
     private async Task<string> GenerateNextLicenceNumberAsync(CancellationToken cancellationToken)

@@ -73,6 +73,8 @@
 }
 
 .navLink {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -98,9 +100,17 @@
 }
 
 .navLinkActive {
-  background: var(--color-electric);
   color: #fff;
   font-weight: 600;
+}
+
+.navLamp {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-control);
+  background: var(--color-electric);
+  box-shadow: 0 0 16px rgba(155, 54, 232, 0.35);
 }
 
 .sidebarFoot {

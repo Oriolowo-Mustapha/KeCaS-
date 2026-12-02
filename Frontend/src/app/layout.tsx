@@ -1,6 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, IBM_Plex_Mono, Libre_Franklin } from "next/font/google";
+import { PageTransition } from "@/components/PageTransition";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
+import { RouteLoader } from "@/components/RouteLoader";
+import { SiteNavBar } from "@/components/SiteNavBar";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -49,7 +53,11 @@ export default function RootLayout({
     >
       <body>
         <PwaRegistrar />
-        {children}
+        <Suspense fallback={null}>
+          <RouteLoader />
+        </Suspense>
+        <SiteNavBar />
+        <PageTransition>{children}</PageTransition>
       </body>
     </html>
   );

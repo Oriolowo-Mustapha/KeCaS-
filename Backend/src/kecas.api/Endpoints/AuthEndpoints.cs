@@ -160,7 +160,6 @@ public static class AuthEndpoints
             ForgotPasswordRequest request,
             ISender sender,
             IHostEnvironment env,
-            IConfiguration config,
             CancellationToken cancellationToken) =>
         {
             var result = await sender.Send(new ForgotPasswordCommand(request.Email), cancellationToken);
@@ -169,7 +168,7 @@ public static class AuthEndpoints
                 return VehicleEndpoints.ErrorToProblem(result.Error);
             }
 
-            var returnToken = env.IsDevelopment() || config.GetValue<bool>("Auth:ReturnResetTokenInResponse");
+            var returnToken = env.IsDevelopment();
             if (returnToken && !string.IsNullOrEmpty(result.Value.ResetToken))
             {
                 return Results.Ok(new

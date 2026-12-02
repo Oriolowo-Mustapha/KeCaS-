@@ -110,9 +110,6 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
           <span>KeCaS</span>
         </Link>
         <div className={styles.topLinks}>
-          <a href="#fares">Fares &amp; rides</a>
-          <a href="#explore">Campus map</a>
-          <a href="#verify">Vehicle check</a>
           {user && dashboardHref ? (
             <Link href={dashboardHref} className={styles.signInLink}>
               Dashboard
@@ -120,9 +117,8 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
           ) : (
             <>
               <Link href="/book">Passenger desk</Link>
-              <Link href="/signup">Sign up</Link>
-              <Link href="/signin" className={styles.signInLink}>
-                Sign in
+              <Link href="/signup" className={styles.signInLink}>
+                Sign up
               </Link>
             </>
           )}

@@ -8,6 +8,7 @@ using kecas.application.abstractions.data;
 internal sealed class ForgotPasswordCommandHandler(
     IUserRepository userRepository,
     IPasswordResetTokenService resetTokenService,
+    IAccountEmailSender emailSender,
     IDateTimeProvider dateTimeProvider,
     IAuditWriter auditWriter,
     IUnitOfWork unitOfWork)
@@ -44,6 +45,12 @@ internal sealed class ForgotPasswordCommandHandler(
             after: JsonSerializer.Serialize(new { email = user.Email.Value }));
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (emailSender.IsConfigured)
+        {
+            await emailSender.SendAsync(user.Email.Value, user.FullName, token, driverWelcome: false, cancellationToken);
+            return Result.Success(new ForgotPasswordResponse(GenericMessage, null));
+        }
 
         return Result.Success(new ForgotPasswordResponse(GenericMessage, token));
     }

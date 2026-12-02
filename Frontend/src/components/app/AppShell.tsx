@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import { logout, type UserSession } from "@/lib/app-api";
 import styles from "./framed-sheet.module.css";
 
@@ -81,6 +82,14 @@ export function AppShell({ scopeLabel, nav, user, children }: Props) {
                   aria-current={active ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
                 >
+                  {active ? (
+                    <motion.span
+                      layoutId="app-nav-lamp"
+                      className={styles.navLamp}
+                      transition={{ type: "spring", stiffness: 320, damping: 30 }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                   <span>{item.label}</span>
                   {item.badge ? <span className={styles.mono}>{item.badge}</span> : null}
                 </Link>
