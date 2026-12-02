@@ -98,33 +98,6 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
 
   return (
     <header className={styles.header} id="top">
-      <nav className={styles.topBar} aria-label="Primary navigation">
-        <Link className={styles.brand} href="/" aria-label="KeCaS home">
-          <svg viewBox="0 0 28 28" aria-hidden="true">
-            <path d="M5 22V6h18" />
-            <path d="M5 14h13v8" />
-            <circle cx="5" cy="22" r="2.5" />
-            <circle cx="23" cy="6" r="2.5" />
-            <circle cx="18" cy="14" r="2.5" />
-          </svg>
-          <span>KeCaS</span>
-        </Link>
-        <div className={styles.topLinks}>
-          {user && dashboardHref ? (
-            <Link href={dashboardHref} className={styles.signInLink}>
-              Dashboard
-            </Link>
-          ) : (
-            <>
-              <Link href="/book">Passenger desk</Link>
-              <Link href="/signup" className={styles.signInLink}>
-                Sign up
-              </Link>
-            </>
-          )}
-        </div>
-      </nav>
-
       <div className={styles.heroGrid}>
         <section className={styles.heroCopy} aria-labelledby="public-route-title">
           <h1 id="public-route-title">

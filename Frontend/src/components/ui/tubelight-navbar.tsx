@@ -15,11 +15,12 @@ export interface NavItem {
 
 export interface NavBarProps {
   items: NavItem[];
+  brand?: React.ReactNode;
   className?: string;
   activeName?: string;
 }
 
-export function NavBar({ items, className, activeName }: NavBarProps) {
+export function NavBar({ items, brand, className, activeName }: NavBarProps) {
   const [selectedTab, setSelectedTab] = useState(items[0]?.name ?? "");
   const activeTab = activeName ?? selectedTab;
 
@@ -28,6 +29,12 @@ export function NavBar({ items, className, activeName }: NavBarProps) {
   return (
     <nav className={cn(styles.wrapper, className)} aria-label="Primary navigation">
       <div className={styles.pill}>
+        {brand ? (
+          <>
+            <div className={styles.brandSlot}>{brand}</div>
+            <span className={styles.brandDivider} aria-hidden="true" />
+          </>
+        ) : null}
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.name;

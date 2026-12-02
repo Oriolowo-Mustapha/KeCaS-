@@ -1,13 +1,14 @@
 .header {
   position: relative;
   padding-inline: var(--page-gutter);
+  padding-top: 1.5rem;
   color: var(--color-forest);
   background: var(--color-sand);
 }
 
 @media (min-width: 640px) {
   .header {
-    padding-top: 3.75rem;
+    padding-top: 5rem;
   }
 }
 
