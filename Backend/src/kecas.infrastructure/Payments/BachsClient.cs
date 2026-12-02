@@ -1,16 +1,19 @@
 namespace kecas.infrastructure.Payments;
 
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using kecas.application.abstractions.payments;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 internal sealed class BachsClient(
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
-    IHostEnvironment environment)
+    IHostEnvironment environment,
+    ILogger<BachsClient> logger)
     : IBachsClient
 {
     public static readonly Error GatewayNotConfigured = new(
@@ -56,7 +59,7 @@ internal sealed class BachsClient(
         {
             pricing = new
             {
-                amount = request.AmountKobo,
+                amount = (request.AmountKobo / 100m).ToString("F2", CultureInfo.InvariantCulture),
                 currency = request.Currency,
             },
             customer = new
@@ -76,6 +79,10 @@ internal sealed class BachsClient(
             using var response = await client.PostAsJsonAsync("/v1/checkout-sessions", payload, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
+                logger.LogWarning(
+                    "Bachs checkout creation returned HTTP {StatusCode} for reference {Reference}",
+                    (int)response.StatusCode,
+                    request.Reference);
                 return Result.Failure<BachsCheckoutSession>(GatewayUnavailable);
             }
 
@@ -91,7 +98,9 @@ internal sealed class BachsClient(
             var checkoutUrl = TryGetString(data, "checkout_url")
                 ?? TryGetString(data, "url")
                 ?? TryGetString(root, "checkout_url");
-            var sessionId = TryGetString(data, "id")
+            var sessionId = TryGetString(data, "checkout_id")
+                ?? TryGetString(data, "id")
+                ?? TryGetString(root, "checkout_id")
                 ?? TryGetString(root, "id")
                 ?? request.Reference;
 
