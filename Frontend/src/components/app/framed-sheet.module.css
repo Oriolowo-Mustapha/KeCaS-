@@ -9,9 +9,15 @@
 }
 
 .sidebar {
+  position: sticky;
+  top: 0;
   z-index: 30;
   grid-column: 1;
   grid-row: 1 / -1;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -781,39 +787,93 @@
 
 @media (max-width: 48rem) {
   .sheet {
-    padding-block-end: 5.25rem;
+    padding-block-end: 6rem;
   }
 
   .bottomNav {
     position: fixed;
-    z-index: 30;
-    inset: auto 0 0 0;
+    z-index: 35;
+    left: 50%;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    inline-size: min(calc(100vw - 1.25rem), 28rem);
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    border-block-start: 1px solid var(--border);
-    background: var(--color-forest);
-    padding-bottom: env(safe-area-inset-bottom);
+    gap: 0.2rem;
+    padding: 0.3rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(248, 243, 232, 0.16);
+    background: rgba(16, 43, 33, 0.9);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow:
+      0 14px 32px -8px rgba(10, 28, 21, 0.45),
+      0 2px 8px rgba(10, 28, 21, 0.2);
   }
 
   .bottomNavItem {
-    display: grid;
-    place-items: center;
-    min-block-size: 3.25rem;
-    padding-inline: 0.35rem;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    min-block-size: 3rem;
+    padding: 0.35rem 0.25rem;
     border: 0;
+    border-radius: 9999px;
     background: transparent;
-    color: rgb(248 243 232 / 78%);
-    font-size: 0.72rem;
-    font-weight: 500;
+    color: rgba(248, 243, 232, 0.78);
+    font-size: 0.68rem;
+    font-weight: 600;
     text-align: center;
     text-decoration: none;
-    line-height: 1.2;
+    line-height: 1.1;
+    cursor: pointer;
+  }
+
+  .bottomNavItem svg {
+    width: 17px;
+    height: 17px;
+    min-width: 17px;
+    min-height: 17px;
+    flex-shrink: 0;
   }
 
   .bottomNavItemActive {
-    color: var(--color-sand-light);
+    color: #fff;
     font-weight: 700;
-    box-shadow: inset 0 2px 0 var(--color-electric);
+  }
+
+  .bottomNavLamp {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 9999px;
+    background: rgba(155, 54, 232, 0.28);
+  }
+
+  .bottomNavBar {
+    position: absolute;
+    top: -0.22rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 1.75rem;
+    height: 0.2rem;
+    border-radius: 9999px;
+    background: var(--color-electric);
+  }
+
+  .bottomNavGlow {
+    position: absolute;
+    width: 2.5rem;
+    height: 1rem;
+    top: -0.3rem;
+    left: -0.375rem;
+    border-radius: 9999px;
+    background: rgba(155, 54, 232, 0.45);
+    filter: blur(8px);
   }
 }
 
@@ -858,15 +918,22 @@
 
   .sidebarOpen {
     position: fixed;
-    inset: 3.75rem auto 0 0;
+    z-index: 45;
+    top: 3.75rem;
+    left: 0;
+    bottom: 0;
     inline-size: min(17rem, calc(100dvw - 3rem));
+    block-size: calc(100dvh - 3.75rem);
+    max-block-size: calc(100dvh - 3.75rem);
     display: flex;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block-end: 2rem;
   }
 
   .menuBackdrop {
     position: fixed;
-    z-index: 25;
+    z-index: 40;
     inset: 3.75rem 0 0;
     display: block;
     inline-size: 100%;

@@ -4,8 +4,33 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import {
+  BarChart3,
+  Bell,
+  Car,
+  Compass,
+  Home,
+  LayoutDashboard,
+  MoreHorizontal,
+  Ticket,
+  Truck,
+  User,
+  type LucideIcon,
+} from "lucide-react";
 import { logout, type UserSession } from "@/lib/app-api";
 import styles from "./framed-sheet.module.css";
+
+function iconForHref(href: string): LucideIcon {
+  if (href === "/app") return LayoutDashboard;
+  if (href.startsWith("/app/driver")) return Car;
+  if (href.startsWith("/app/dispatch")) return Compass;
+  if (href.startsWith("/app/bookings") || href.startsWith("/book")) return Ticket;
+  if (href.startsWith("/app/fleet")) return Truck;
+  if (href.startsWith("/app/notices")) return Bell;
+  if (href.startsWith("/app/reports")) return BarChart3;
+  if (href.startsWith("/app/account")) return User;
+  return Home;
+}
 
 export interface NavItem {
   href: string;
@@ -174,6 +199,7 @@ export function AppShell({ scopeLabel, nav, user, children }: Props) {
             item.href === "/app"
               ? pathname === "/app"
               : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const Icon = iconForHref(item.href);
           return (
             <Link
               key={item.href}
@@ -181,6 +207,19 @@ export function AppShell({ scopeLabel, nav, user, children }: Props) {
               className={`${styles.bottomNavItem} ${active ? styles.bottomNavItemActive : ""}`}
               aria-current={active ? "page" : undefined}
             >
+              {active ? (
+                <motion.span
+                  layoutId="app-mobile-lamp"
+                  className={styles.bottomNavLamp}
+                  transition={{ type: "spring", stiffness: 320, damping: 30 }}
+                  aria-hidden="true"
+                >
+                  <span className={styles.bottomNavBar}>
+                    <span className={styles.bottomNavGlow} />
+                  </span>
+                </motion.span>
+              ) : null}
+              <Icon size={17} strokeWidth={2.2} aria-hidden="true" />
               <span>{item.label}</span>
             </Link>
           );
@@ -188,9 +227,10 @@ export function AppShell({ scopeLabel, nav, user, children }: Props) {
         {nav.length > 4 ? (
           <button
             type="button"
-            className={styles.bottomNavItem}
+            className={`${styles.bottomNavItem} ${menuOpen ? styles.bottomNavItemActive : ""}`}
             onClick={() => setMenuOpen((open) => !open)}
           >
+            <MoreHorizontal size={17} strokeWidth={2.2} aria-hidden="true" />
             <span>More</span>
           </button>
         ) : null}
