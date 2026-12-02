@@ -155,6 +155,26 @@ export interface ShiftItem {
   closedBy: string | null;
 }
 
+export interface CheckInVehicleOption {
+  id: string;
+  code: string;
+  plateNumber: string;
+  category: string;
+  capacity: number;
+}
+
+export interface CheckInStopOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface CheckInOptionsResponse {
+  driverLinked: boolean;
+  vehicles: CheckInVehicleOption[];
+  rankStops: CheckInStopOption[];
+}
+
 export interface VehicleItem {
   id: string;
   code: string;
@@ -594,6 +614,9 @@ export const listMyShifts = (page = 1, pageSize = 25, openOnly?: boolean) =>
   apiFetch<Paged<ShiftItem>>(
     `/api/v1/shifts/mine?page=${page}&pageSize=${pageSize}${openOnly !== undefined ? `&openOnly=${openOnly}` : ""}`,
   );
+
+export const getCheckInOptions = () =>
+  apiFetch<CheckInOptionsResponse>("/api/v1/shifts/check-in-options");
 
 export const checkInShift = (body: {
   driverId?: string | null;

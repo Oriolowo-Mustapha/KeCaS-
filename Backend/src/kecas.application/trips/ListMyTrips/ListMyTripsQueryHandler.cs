@@ -20,14 +20,14 @@ internal sealed class ListMyTripsQueryHandler(
         ListMyTripsQuery query,
         CancellationToken cancellationToken)
     {
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
+
         var driver = await driverRepository.GetByUserIdAsync(query.ActorId, cancellationToken);
         if (driver is null)
         {
-            return Result.Failure<ListTripsResponse>(AuthErrors.PermissionDenied);
+            return Result.Success(new ListTripsResponse([], page, pageSize, 0));
         }
-
-        var page = Math.Max(1, query.Page);
-        var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
 
         var trips = await tripRepository.ListAsync(
             page, pageSize, query.Status, driverId: driver.Id, cancellationToken: cancellationToken);

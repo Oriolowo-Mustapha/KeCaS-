@@ -786,10 +786,6 @@
 }
 
 @media (max-width: 48rem) {
-  .sheet {
-    padding-block-end: 6rem;
-  }
-
   .bottomNav {
     position: fixed;
     z-index: 35;
@@ -953,7 +949,7 @@
 
   .sheet {
     grid-column: 1;
-    padding: 1.25rem 1rem;
+    padding: 1.25rem 1rem calc(6.5rem + env(safe-area-inset-bottom));
   }
 
   .kpiStrip {

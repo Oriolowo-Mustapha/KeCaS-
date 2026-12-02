@@ -4,6 +4,7 @@ using kecas.application;
 using kecas.application.abstractions.messaging;
 using kecas.application.shifts.CheckIn;
 using kecas.application.shifts.CheckOut;
+using kecas.application.shifts.GetCheckInOptions;
 using kecas.application.shifts.ListMyShifts;
 using kecas.application.shifts.ListShifts;
 using kecas.domain.abstractions;
@@ -69,6 +70,25 @@ public static class ShiftEndpoints
         })
         .RequireStaff()
         .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized);
+
+        // Driver self-service: active unassigned vehicles & rank stops for shift check-in.
+        group.MapGet("/check-in-options", async (
+            ISender sender,
+            HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            var actor = RequirePermissionFilter.Principal(http);
+            var result = await sender.Send(
+                new GetCheckInOptionsQuery(actor.Id),
+                cancellationToken);
+
+            return result.IsSuccess
+                ? Results.Ok(result.Value)
+                : ShiftEndpoints.ErrorToProblem(result.Error);
+        })
+        .RequireStaff()
+        .Produces<CheckInOptionsResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized);
 
         // FR-11: drivers may close their own shift; drivers:checkin closes any.

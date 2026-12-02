@@ -19,6 +19,7 @@ import {
   createTrip,
   formatDateTime,
   formatNaira,
+  getCheckInOptions,
   getPublicRoutes,
   listDrivers,
   listMyTrips,
@@ -199,6 +200,40 @@ export default function DispatchPage() {
           const ranks = r.data.items.filter((s) => s.isRank);
           setStops(ranks);
           if (ranks[0]) setRankStopId((x) => x || ranks[0].id);
+        }
+      });
+    }
+    if (!canViewVehicles || !canManageNetwork) {
+      getCheckInOptions().then((r) => {
+        if (!active || !r.ok) return;
+        if (!canViewVehicles) {
+          const mappedVehicles: VehicleItem[] = r.data.vehicles.map((v) => ({
+            id: v.id,
+            code: v.code,
+            plateNumber: v.plateNumber,
+            category: v.category,
+            capacity: v.capacity,
+            status: "ACTIVE",
+            statusChangedAt: "",
+            operatorId: "",
+          }));
+          setVehicles(mappedVehicles);
+          if (mappedVehicles[0]) {
+            setVehicleId((v) => v || mappedVehicles[0].id);
+            setShiftVehicleId((v) => v || mappedVehicles[0].id);
+          }
+        }
+        if (!canManageNetwork) {
+          const mappedStops: StopItem[] = r.data.rankStops.map((s) => ({
+            id: s.id,
+            code: s.code,
+            name: s.name,
+            zoneId: "",
+            zoneCode: "",
+            isRank: true,
+          }));
+          setStops(mappedStops);
+          if (mappedStops[0]) setRankStopId((x) => x || mappedStops[0].id);
         }
       });
     }

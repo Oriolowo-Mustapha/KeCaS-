@@ -15,19 +15,17 @@ import {
   checkOutShift,
   completeTrip,
   formatDateTime,
+  getCheckInOptions,
   getTripManifest,
-  hasPermission,
   listMyShifts,
   listMyTrips,
-  listStops,
-  listVehicles,
   startTrip,
   verifyRideCode,
+  type CheckInStopOption,
+  type CheckInVehicleOption,
   type ShiftItem,
-  type StopItem,
   type TripItem,
   type TripManifestResponse,
-  type VehicleItem,
   type VerifyRideCodeResponse,
 } from "@/lib/app-api";
 
@@ -37,8 +35,9 @@ export default function DriverConsolePage() {
   });
   const [openShift, setOpenShift] = useState<ShiftItem | null>(null);
   const [trips, setTrips] = useState<TripItem[]>([]);
-  const [vehicles, setVehicles] = useState<VehicleItem[]>([]);
-  const [rankStops, setRankStops] = useState<StopItem[]>([]);
+  const [driverLinked, setDriverLinked] = useState(true);
+  const [vehicles, setVehicles] = useState<CheckInVehicleOption[]>([]);
+  const [rankStops, setRankStops] = useState<CheckInStopOption[]>([]);
   const [vehicleId, setVehicleId] = useState("");
   const [rankStopId, setRankStopId] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -53,14 +52,27 @@ export default function DriverConsolePage() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
 
-  const canViewVehicles = hasPermission(user, "vehicles:view");
-  const canManageNetwork = hasPermission(user, "network:manage");
+  const applyCheckInOptions = useCallback(
+    (data: { driverLinked: boolean; vehicles: CheckInVehicleOption[]; rankStops: CheckInStopOption[] }) => {
+      setDriverLinked(data.driverLinked);
+      setVehicles(data.vehicles);
+      setRankStops(data.rankStops);
+      setVehicleId((cur) =>
+        cur && data.vehicles.some((v) => v.id === cur) ? cur : (data.vehicles[0]?.id ?? ""),
+      );
+      setRankStopId((cur) =>
+        cur && data.rankStops.some((s) => s.id === cur) ? cur : (data.rankStops[0]?.id ?? ""),
+      );
+    },
+    [],
+  );
 
   const refresh = useCallback(async () => {
     if (!user) return;
-    const [shiftRes, tripRes] = await Promise.all([
+    const [shiftRes, tripRes, optionsRes] = await Promise.all([
       listMyShifts(1, 5, true),
       listMyTrips(1, 20),
+      getCheckInOptions(),
     ]);
     if (shiftRes.ok) {
       setOpenShift(shiftRes.data.items[0] ?? null);
@@ -68,7 +80,10 @@ export default function DriverConsolePage() {
     if (tripRes.ok) {
       setTrips(tripRes.data.items);
     }
-  }, [user]);
+    if (optionsRes.ok) {
+      applyCheckInOptions(optionsRes.data);
+    }
+  }, [user, applyCheckInOptions]);
 
   const { connected } = useTransitStream(["trips", "bookings"], refresh, Boolean(user));
 
@@ -76,35 +91,19 @@ export default function DriverConsolePage() {
     if (!user) return;
     let active = true;
 
-    Promise.all([listMyShifts(1, 5, true), listMyTrips(1, 20)]).then(([shiftRes, tripRes]) => {
-      if (!active) return;
-      if (shiftRes.ok) setOpenShift(shiftRes.data.items[0] ?? null);
-      if (tripRes.ok) setTrips(tripRes.data.items);
-    });
-
-    if (canViewVehicles) {
-      listVehicles(1, 50).then((v) => {
-        if (active && v.ok) {
-          setVehicles(v.data.items);
-          if (v.data.items[0]) setVehicleId((cur) => cur || v.data.items[0].id);
-        }
-      });
-    }
-
-    if (canManageNetwork) {
-      listStops().then((s) => {
-        if (active && s.ok) {
-          const ranks = s.data.items.filter((stop) => stop.isRank);
-          setRankStops(ranks);
-          if (ranks[0]) setRankStopId((cur) => cur || ranks[0].id);
-        }
-      });
-    }
+    Promise.all([listMyShifts(1, 5, true), listMyTrips(1, 20), getCheckInOptions()]).then(
+      ([shiftRes, tripRes, optionsRes]) => {
+        if (!active) return;
+        if (shiftRes.ok) setOpenShift(shiftRes.data.items[0] ?? null);
+        if (tripRes.ok) setTrips(tripRes.data.items);
+        if (optionsRes.ok) applyCheckInOptions(optionsRes.data);
+      },
+    );
 
     return () => {
       active = false;
     };
-  }, [user, canViewVehicles, canManageNetwork]);
+  }, [user, applyCheckInOptions]);
 
   const activeTrip =
     trips.find((t) => t.status === "IN_PROGRESS") ??
@@ -185,7 +184,13 @@ export default function DriverConsolePage() {
     setVerifyBusy(false);
 
     if (!res.ok) {
-      setMsg({ kind: "err", text: res.message });
+      const text =
+        res.status === 403 || res.code === "Auth.PermissionDenied"
+          ? driverLinked
+            ? "This boarding pass belongs to another driver's trip. You can only verify passes assigned to your own trips."
+            : "Your account is not linked to a driver profile yet. Ask an operator to link it."
+          : res.message;
+      setMsg({ kind: "err", text });
       return;
     }
 
@@ -249,6 +254,11 @@ export default function DriverConsolePage() {
                   End shift (Check out)
                 </button>
               </div>
+            ) : !driverLinked ? (
+              <div className={styles.alert} role="status">
+                Your account is not linked to a driver profile yet. Ask an operator to link your driver record before
+                checking in.
+              </div>
             ) : (
               <form onSubmit={onCheckIn}>
                 <div className={styles.formGrid}>
@@ -271,14 +281,10 @@ export default function DriverConsolePage() {
                         ))}
                       </select>
                     ) : (
-                      <input
-                        id="drv-vehicle"
-                        className={`${styles.input} ${styles.mono}`}
-                        placeholder="Vehicle UUID"
-                        value={vehicleId}
-                        onChange={(e) => setVehicleId(e.target.value)}
-                        required
-                      />
+                      <div className={styles.alert} role="status">
+                        No active vehicles are currently available to check in. Ask an operator if all vehicles are
+                        already on shift.
+                      </div>
                     )}
                   </div>
 
@@ -305,7 +311,11 @@ export default function DriverConsolePage() {
                 </div>
 
                 <div className={styles.formActions}>
-                  <button type="submit" className={`${styles.btnPrimary} ${driverStyles.bigBtn}`}>
+                  <button
+                    type="submit"
+                    className={`${styles.btnPrimary} ${driverStyles.bigBtn}`}
+                    disabled={!driverLinked || vehicles.length === 0 || !vehicleId}
+                  >
                     Start shift (Check in)
                   </button>
                 </div>
