@@ -1,9 +1,11 @@
 namespace kecas.infrastructure.Payments;
 
 using System.Globalization;
+using System.Net.Mail;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using kecas.application.abstractions.payments;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -16,6 +18,11 @@ internal sealed class BachsClient(
     ILogger<BachsClient> logger)
     : IBachsClient
 {
+    private static readonly JsonSerializerOptions CheckoutJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
     public static readonly Error GatewayNotConfigured = new(
         "Payments.GatewayNotConfigured",
         "Bachs payment gateway is not configured.");
@@ -62,11 +69,11 @@ internal sealed class BachsClient(
                 amount = (request.AmountKobo / 100m).ToString("F2", CultureInfo.InvariantCulture),
                 currency = request.Currency,
             },
-            customer = new
+            customer = CanPrefillCustomer(request.CustomerEmail) ? new
             {
                 email = request.CustomerEmail,
                 name = request.CustomerName,
-            },
+            } : null,
             description = request.Description,
             reference = request.Reference,
             success_url = request.SuccessUrl,
@@ -76,12 +83,15 @@ internal sealed class BachsClient(
 
         try
         {
-            using var response = await client.PostAsJsonAsync("/v1/checkout-sessions", payload, cancellationToken);
+            using var response = await client.PostAsJsonAsync(
+                "/v1/checkout-sessions", payload, CheckoutJsonOptions, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
+                var providerErrorCode = await ReadErrorCodeAsync(response.Content, cancellationToken);
                 logger.LogWarning(
-                    "Bachs checkout creation returned HTTP {StatusCode} for reference {Reference}",
+                    "Bachs checkout creation returned HTTP {StatusCode} with error code {ProviderErrorCode} for reference {Reference}",
                     (int)response.StatusCode,
+                    providerErrorCode ?? "unavailable",
                     request.Reference);
                 return Result.Failure<BachsCheckoutSession>(GatewayUnavailable);
             }
@@ -117,8 +127,50 @@ internal sealed class BachsClient(
         }
     }
 
+    private static bool CanPrefillCustomer(string email)
+    {
+        if (!MailAddress.TryCreate(email, out var address))
+        {
+            return false;
+        }
+
+        var domain = address.Host.TrimEnd('.').ToLowerInvariant();
+        var lastDot = domain.LastIndexOf('.');
+        if (lastDot < 0 || domain.StartsWith('['))
+        {
+            return false;
+        }
+
+        var topLevelDomain = domain[(lastDot + 1)..];
+        return topLevelDomain is not ("test" or "example" or "invalid" or "localhost" or "local" or "internal" or "onion")
+            && domain is not ("example.com" or "example.net" or "example.org")
+            && !domain.EndsWith(".example.com", StringComparison.Ordinal)
+            && !domain.EndsWith(".example.net", StringComparison.Ordinal)
+            && !domain.EndsWith(".example.org", StringComparison.Ordinal);
+    }
+
+    private static async Task<string?> ReadErrorCodeAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var document = await JsonDocument.ParseAsync(
+                await content.ReadAsStreamAsync(cancellationToken),
+                cancellationToken: cancellationToken);
+            var errorCode = TryGetString(document.RootElement, "error_code");
+            return errorCode is { Length: > 0 and <= 80 }
+                && errorCode.All(character => char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character) || character == '_')
+                ? errorCode
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static string? TryGetString(JsonElement element, string propertyName) =>
-        element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
+        element.ValueKind == JsonValueKind.Object
+            && element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
             ? prop.GetString()
             : null;
 }
