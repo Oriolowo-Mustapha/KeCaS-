@@ -184,6 +184,27 @@ public static class PublicEndpoints
         .WithTags("Public")
         .Produces<IReadOnlyList<VehicleBoardClassItem>>(StatusCodes.Status200OK);
 
+        // Public list of campus stops for pickup/dropoff selection.
+        group.MapGet("/stops", async (
+            IStopRepository stopRepository,
+            CancellationToken cancellationToken) =>
+        {
+            var stops = await stopRepository.ListAsync(cancellationToken: cancellationToken);
+            var items = stops
+                .OrderByDescending(s => s.IsRank)
+                .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(s => new
+                {
+                    id = s.Id,
+                    code = s.Code,
+                    name = s.Name,
+                    isRank = s.IsRank,
+                })
+                .ToList();
+            return Results.Ok(new { items });
+        })
+        .Produces(StatusCodes.Status200OK);
+
         return app;
     }
 }

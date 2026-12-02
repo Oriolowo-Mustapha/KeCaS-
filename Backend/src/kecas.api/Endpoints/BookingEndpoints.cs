@@ -70,6 +70,10 @@ public static class BookingEndpoints
                 {
                     eventBus.Publish(new TransitEvent("trips", "trip.created", result.Value.TripId.ToString(), DateTime.UtcNow));
                 }
+                if (result.Value.SeatsRemaining == 0)
+                {
+                    eventBus.Publish(new TransitEvent("trips", "trip.started", result.Value.TripId.ToString(), DateTime.UtcNow));
+                }
                 eventBus.Publish(new TransitEvent("bookings", "booking.confirmed", result.Value.BookingId.ToString(), DateTime.UtcNow));
                 return Results.Created($"/api/v1/bookings/{result.Value.BookingId}", result.Value);
             }

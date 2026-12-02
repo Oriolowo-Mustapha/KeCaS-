@@ -176,4 +176,17 @@ public sealed class Booking : Entity
         DecisionReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         return Result.Success();
     }
+
+    /// <summary>Auto-expires an unpaid confirmed seat hold after the hold window lapses.</summary>
+    public Result ExpireUnpaid(string reason)
+    {
+        if (Status != BookingStatus.Confirmed)
+        {
+            return Result.Failure(BookingErrors.NotCancellable);
+        }
+
+        Status = BookingStatus.Cancelled;
+        DecisionReason = string.IsNullOrWhiteSpace(reason) ? "Seat hold expired." : reason.Trim();
+        return Result.Success();
+    }
 }

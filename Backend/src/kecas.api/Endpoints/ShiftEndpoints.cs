@@ -2,6 +2,7 @@ namespace kecas.api.Endpoints;
 
 using kecas.application;
 using kecas.application.abstractions.messaging;
+using kecas.application.abstractions.realtime;
 using kecas.application.shifts.CheckIn;
 using kecas.application.shifts.CheckOut;
 using kecas.application.shifts.GetCheckInOptions;
@@ -24,6 +25,7 @@ public static class ShiftEndpoints
         group.MapPost("/check-in", async (
             CheckInRequest request,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -37,9 +39,13 @@ public static class ShiftEndpoints
                     request.RankStopId),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.Created($"/api/v1/shifts/{result.Value}", new { id = result.Value })
-                : ShiftEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("shifts", "shift.checked_in", result.Value.ToString(), DateTime.UtcNow));
+                return Results.Created($"/api/v1/shifts/{result.Value}", new { id = result.Value });
+            }
+
+            return ShiftEndpoints.ErrorToProblem(result.Error);
         })
         .RequireStaff()
         .Produces(StatusCodes.Status201Created)
@@ -95,6 +101,7 @@ public static class ShiftEndpoints
         group.MapPost("/{id:guid}/check-out", async (
             Guid id,
             ISender sender,
+            ITransitEventBus eventBus,
             HttpContext http,
             CancellationToken cancellationToken) =>
         {
@@ -103,9 +110,13 @@ public static class ShiftEndpoints
                 new CheckOutCommand(actor.Id, actor.Permissions, id),
                 cancellationToken);
 
-            return result.IsSuccess
-                ? Results.NoContent()
-                : ShiftEndpoints.ErrorToProblem(result.Error);
+            if (result.IsSuccess)
+            {
+                eventBus.Publish(new TransitEvent("shifts", "shift.checked_out", id.ToString(), DateTime.UtcNow));
+                return Results.NoContent();
+            }
+
+            return ShiftEndpoints.ErrorToProblem(result.Error);
         })
         .RequireStaff()
         .Produces(StatusCodes.Status204NoContent)

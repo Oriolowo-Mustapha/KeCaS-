@@ -7,7 +7,8 @@ internal sealed class GetTripManifestQueryHandler(
     IRouteRepository routeRepository,
     IDriverRepository driverRepository,
     IBookingRepository bookingRepository,
-    IUserRepository userRepository)
+    IUserRepository userRepository,
+    IStopRepository stopRepository)
     : IQueryHandler<GetTripManifestQuery, TripManifestResponse>
 {
     public async Task<Result<TripManifestResponse>> Handle(
@@ -45,6 +46,17 @@ internal sealed class GetTripManifestQueryHandler(
         var passengers = await userRepository.ListByIdsAsync(passengerIds, cancellationToken);
         var passengerNames = passengers.ToDictionary(u => u.Id, u => u.FullName);
 
+        var stopIds = bookings
+            .SelectMany(b => new[] { b.PickupStopId, b.DropoffStopId })
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+        var stopNames = stopIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : (await stopRepository.ListByIdsAsync(stopIds, cancellationToken))
+                .ToDictionary(s => s.Id, s => s.Name);
+
         var items = bookings
             .OrderBy(b => b.CreatedAtUtc)
             .Select(b => new TripManifestItem(
@@ -54,7 +66,9 @@ internal sealed class GetTripManifestQueryHandler(
                 passengerNames.TryGetValue(b.PassengerId, out var name) ? name : "Passenger",
                 b.PartySize,
                 b.Status.ToStorageValue(),
-                b.CreatedAtUtc))
+                b.CreatedAtUtc,
+                b.PickupStopId is { } pid && stopNames.TryGetValue(pid, out var pName) ? pName : null,
+                b.DropoffStopId is { } did && stopNames.TryGetValue(did, out var dName) ? dName : null))
             .ToList();
 
         var confirmedSeats = bookings

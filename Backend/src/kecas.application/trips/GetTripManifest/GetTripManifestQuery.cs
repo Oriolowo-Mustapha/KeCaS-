@@ -12,7 +12,9 @@ public sealed record TripManifestItem(
     string PassengerName,
     int PartySize,
     string Status,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? PickupStopName = null,
+    string? DropoffStopName = null);
 
 public sealed record TripManifestResponse(
     Guid TripId,

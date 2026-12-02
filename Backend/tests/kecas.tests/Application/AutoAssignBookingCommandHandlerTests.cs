@@ -312,4 +312,48 @@ public sealed class AutoAssignBookingCommandHandlerTests
         Assert.Equal(70000, result.Value.TotalFareKobo);
         Assert.Equal("KEKE → Camp Junction", result.Value.RouteName);
     }
+
+    [Fact]
+    public async Task Handle_FillingLastSeatOnBoardNowTrip_AutoStartsTripToInProgress()
+    {
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var keke = Vehicle.Create("KK-099", "OGN999AA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
+        var driver = Driver.Create(null, Guid.NewGuid(), "LIC-099", DateOnly.FromDateTime(now.AddMonths(6))).Value;
+        var trip = Trip.Schedule(
+            null, keke.Id, driver.Id, now.AddMinutes(5), now.AddMinutes(35), () => "TRP-0099").Value;
+
+        _dateTimeProvider.UtcNow.Returns(now);
+        _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([trip]);
+        _bookingRepository.SumConfirmedByTripIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, int> { [trip.Id] = 2 });
+        _vehicleRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns([keke]);
+        _tripRepository.TryLockLoadingAsync(trip.Id, now, Arg.Any<CancellationToken>()).Returns(true);
+        _bookingRepository.SumConfirmedPartySizeAsync(trip.Id, Arg.Any<CancellationToken>()).Returns(2);
+        _driverRepository.GetByIdAsync(driver.Id, Arg.Any<CancellationToken>()).Returns(driver);
+
+        var result = await CreateHandler().Handle(
+            new AutoAssignBookingCommand(Guid.NewGuid(), null, 2, VehicleCategory.Keke),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value.SeatsRemaining);
+        Assert.Equal(TripStatus.InProgress, trip.Status);
+    }
+
+    [Fact]
+    public void Booking_ExpireUnpaid_CancelsConfirmedAndRejectsNonConfirmed()
+    {
+        var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
+        var booking = Booking.Request(Guid.NewGuid(), Guid.NewGuid(), null, null, 1, now, "BKG-HOLD1").Value;
+        booking.Confirm(Guid.NewGuid(), "RIDE-1001");
+
+        var expired = booking.ExpireUnpaid("Seat hold expired.");
+        Assert.True(expired.IsSuccess);
+        Assert.Equal(BookingStatus.Cancelled, booking.Status);
+        Assert.Equal("Seat hold expired.", booking.DecisionReason);
+
+        var secondAttempt = booking.ExpireUnpaid("Again");
+        Assert.True(secondAttempt.IsFailure);
+    }
 }

@@ -3,7 +3,7 @@
 import { BoardingScanner } from "./BoardingScanner";
 import { bookingStatusLabel } from "@/lib/booking-state";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
 import { LiveBadge } from "@/components/app/LiveBadge";
 import { useStaffSession } from "@/components/app/useStaffSession";
@@ -29,6 +29,35 @@ import {
   type VerifyRideCodeResponse,
 } from "@/lib/app-api";
 
+function playDriverChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(740, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(988, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.3);
+  } catch {
+    // Ignore autoplay/audio errors.
+  }
+}
+
+function formatAutoDepartCountdown(startsAtUtc: string, nowMs: number): string {
+  const diffSec = Math.floor((new Date(startsAtUtc).getTime() - nowMs) / 1000);
+  if (diffSec <= 0) return "Auto-departing now";
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return `Auto-departs when full or in ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export default function DriverConsolePage() {
   const { user, loading, nav } = useStaffSession({
     requiredRoles: ["DRIVER"],
@@ -41,6 +70,9 @@ export default function DriverConsolePage() {
   const [vehicleId, setVehicleId] = useState("");
   const [rankStopId, setRankStopId] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const prevSeatsRef = useRef<Map<string, number> | null>(null);
 
   // Manifest state
   const [manifestTripId, setManifestTripId] = useState<string | null>(null);
@@ -78,14 +110,36 @@ export default function DriverConsolePage() {
       setOpenShift(shiftRes.data.items[0] ?? null);
     }
     if (tripRes.ok) {
-      setTrips(tripRes.data.items);
+      const nextTrips = tripRes.data.items;
+      if (prevSeatsRef.current !== null) {
+        for (const t of nextTrips) {
+          const prev = prevSeatsRef.current.get(t.id) ?? 0;
+          if ((t.confirmedSeats ?? 0) > prev) {
+            setMsg({
+              kind: "ok",
+              text: `New passenger booked on ${t.tripCode} (${t.confirmedSeats} seat${t.confirmedSeats === 1 ? "" : "s"}).`,
+            });
+            if (soundEnabled) playDriverChime();
+            break;
+          }
+        }
+      }
+      prevSeatsRef.current = new Map(nextTrips.map((t) => [t.id, t.confirmedSeats ?? 0]));
+      setTrips(nextTrips);
     }
     if (optionsRes.ok) {
       applyCheckInOptions(optionsRes.data);
     }
-  }, [user, applyCheckInOptions]);
+  }, [user, applyCheckInOptions, soundEnabled]);
 
   const { connected } = useTransitStream(["trips", "bookings"], refresh, Boolean(user));
+
+  useEffect(() => {
+    const hasLive = trips.some((t) => t.status === "SCHEDULED" || t.status === "IN_PROGRESS");
+    if (!hasLive) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [trips]);
 
   useEffect(() => {
     if (!user) return;
@@ -95,7 +149,10 @@ export default function DriverConsolePage() {
       ([shiftRes, tripRes, optionsRes]) => {
         if (!active) return;
         if (shiftRes.ok) setOpenShift(shiftRes.data.items[0] ?? null);
-        if (tripRes.ok) setTrips(tripRes.data.items);
+        if (tripRes.ok) {
+          prevSeatsRef.current = new Map(tripRes.data.items.map((t) => [t.id, t.confirmedSeats ?? 0]));
+          setTrips(tripRes.data.items);
+        }
         if (optionsRes.ok) applyCheckInOptions(optionsRes.data);
       },
     );
@@ -213,6 +270,14 @@ export default function DriverConsolePage() {
         </div>
         <div className={styles.btnRow}>
           <LiveBadge connected={connected} />
+          <button
+            type="button"
+            className={styles.btnSecondary}
+            onClick={() => setSoundEnabled((v) => !v)}
+            aria-pressed={soundEnabled}
+          >
+            {soundEnabled ? "Sound: On" : "Sound: Off"}
+          </button>
           <button type="button" className={styles.btnSecondary} onClick={refresh}>
             Refresh
           </button>
@@ -425,21 +490,30 @@ export default function DriverConsolePage() {
                       <div className={styles.pageSub} style={{ margin: 0 }}>
                         {formatDateTime(t.startsAtUtc)} → {formatDateTime(t.endsAtUtc)}
                       </div>
+                      {t.status === "SCHEDULED" ? (
+                        <div className={styles.mono} style={{ fontSize: "0.75rem", color: "var(--color-forest)" }}>
+                          {formatAutoDepartCountdown(t.startsAtUtc, nowMs)}
+                        </div>
+                      ) : t.status === "IN_PROGRESS" ? (
+                        <div className={styles.mono} style={{ fontSize: "0.75rem", color: "var(--color-forest)" }}>
+                          In progress · Auto-completes at {formatDateTime(t.endsAtUtc)}
+                        </div>
+                      ) : null}
 
                       <div className={styles.btnRow}>
                         {t.status === "SCHEDULED" ? (
                           <button
                             type="button"
-                            className={styles.btnPrimary}
+                            className={styles.btnSecondary}
                             onClick={() => onTripAction("start", t.id)}
                           >
-                            Depart trip
+                            Depart now
                           </button>
                         ) : null}
                         {t.status === "IN_PROGRESS" ? (
                           <button
                             type="button"
-                            className={styles.btnPrimary}
+                            className={styles.btnSecondary}
                             onClick={() => onTripAction("complete", t.id)}
                           >
                             Complete trip
@@ -474,6 +548,11 @@ export default function DriverConsolePage() {
                                   <div className={styles.mono} style={{ fontSize: "0.75rem" }}>
                                     {item.bookingCode} · Ride: {item.rideCode ?? "—"}
                                   </div>
+                                  {item.pickupStopName || item.dropoffStopName ? (
+                                    <div className={styles.pageSub} style={{ margin: 0, fontSize: "0.75rem" }}>
+                                      {item.pickupStopName ?? "Main Park"} → {item.dropoffStopName ?? "Campus stop"}
+                                    </div>
+                                  ) : null}
                                 </div>
                                 <span className={styles.badge}>{bookingStatusLabel(item.status, isActive)}</span>
                               </div>

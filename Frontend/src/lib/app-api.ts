@@ -316,6 +316,15 @@ export interface TripManifestItem {
   partySize: number;
   status: string;
   createdAtUtc: string;
+  pickupStopName?: string | null;
+  dropoffStopName?: string | null;
+}
+
+export interface PublicStopItem {
+  id: string;
+  code: string;
+  name: string;
+  isRank: boolean;
 }
 
 export interface TripManifestResponse {
@@ -454,6 +463,9 @@ export const getRouteQueueStatus = () =>
 
 export const getVehicleBoard = () =>
   apiFetch<VehicleBoardClassItem[]>("/api/v1/public/vehicle-board");
+
+export const getPublicStops = () =>
+  apiFetch<{ items: PublicStopItem[] }>("/api/v1/public/stops");
 
 // ── Bookings ──
 export const listBookableTrips = (routeCode: string, signal?: AbortSignal) =>

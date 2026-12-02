@@ -313,6 +313,11 @@ internal sealed class AutoAssignBookingCommandHandler(
                 return Result.Failure<AutoAssignBookingResult>(confirmNew.Error);
             }
 
+            if (isBoardNow && command.PartySize >= selectedVehicle.Capacity)
+            {
+                newTrip.Start();
+            }
+
             bookingRepository.Add(newBooking);
 
             int? unitFareKobo = newTrip.FareKobo ?? defaultFareKobo;
@@ -427,6 +432,13 @@ internal sealed class AutoAssignBookingCommandHandler(
         {
             await unitOfWork.RollbackTransactionAsync(cancellationToken);
             return Result.Failure<AutoAssignBookingResult>(confirmed.Error);
+        }
+
+        if ((confirmedSeats + command.PartySize) >= vehicle.Capacity
+            && candidate.Status == TripStatus.Scheduled
+            && candidate.StartsAt <= nowUtc.AddMinutes(10))
+        {
+            candidate.Start();
         }
 
         bookingRepository.Add(booking);

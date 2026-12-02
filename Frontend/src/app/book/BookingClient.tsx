@@ -22,6 +22,7 @@ import {
   formatNaira,
   getAvailability,
   getMe,
+  getPublicStops,
   getVehicleBoard,
   listMyBookings,
   listMyPayments,
@@ -32,6 +33,7 @@ import {
   type BachsCheckoutResponse,
   type BookingItem,
   type MyPaymentItem,
+  type PublicStopItem,
   type UserSession,
   type VehicleBoardClassItem,
 } from "@/lib/app-api";
@@ -71,6 +73,36 @@ function formatCountdown(targetIso: string | null | undefined, nowMs: number): s
     return `${hrs}h ${String(remMins).padStart(2, "0")}m`;
   }
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatHoldCountdown(createdAtIso: string, nowMs: number): string | null {
+  const expiresAt = new Date(createdAtIso).getTime() + 3 * 60_000;
+  const diffSec = Math.floor((expiresAt - nowMs) / 1000);
+  if (diffSec <= 0) return "Hold expiring…";
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function playPassengerChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.16);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.3);
+  } catch {
+    // Ignore audio context errors.
+  }
 }
 
 function computeScheduledIso(preset: TimingPreset, customTime: string): string | null {
@@ -130,8 +162,14 @@ export function BookingClient({
   // Vehicle-first booking state
   const [vehicleCategory, setVehicleCategory] = useState<VehicleChoice>(parseVehicle(initialVehicle));
   const [vehicleBoard, setVehicleBoard] = useState<VehicleBoardClassItem[]>([]);
+  const [publicStops, setPublicStops] = useState<PublicStopItem[]>([]);
+  const [pickupStopId, setPickupStopId] = useState<string>("");
   const [destinationLocation, setDestinationLocation] = useState<string>("");
   const [timingPreset, setTimingPreset] = useState<TimingPreset>(parseWhen(initialWhen));
+  const [waitingForVehicle, setWaitingForVehicle] = useState<VehicleChoice | null>(null);
+  const [waitlistAlert, setWaitlistAlert] = useState<string | null>(null);
+  const [ratedBookings, setRatedBookings] = useState<Record<string, number>>({});
+  const [ratingBusyId, setRatingBusyId] = useState<string | null>(null);
   const [customTime, setCustomTime] = useState<string>(() => {
     const d = new Date(Date.now() + 20 * 60_000);
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -165,11 +203,26 @@ export function BookingClient({
 
   const refreshBoard = useCallback(() => {
     getVehicleBoard().then((res) => {
-      if (res.ok) setVehicleBoard(res.data);
+      if (res.ok) {
+        setVehicleBoard(res.data);
+        if (waitingForVehicle) {
+          const target = res.data.find((c) => c.category === waitingForVehicle);
+          const hasRoom = Boolean(
+            target &&
+              (target.freeVehiclesInQueue > 0 ||
+                target.loadingVehicles.some((v) => v.seatsRemaining >= partySize)),
+          );
+          if (hasRoom) {
+            setWaitingForVehicle(null);
+            setWaitlistAlert(`A ${waitingForVehicle.toLowerCase()} is now available at the park!`);
+            playPassengerChime();
+          }
+        }
+      }
     });
-  }, []);
+  }, [waitingForVehicle, partySize]);
 
-  const { connected } = useTransitStream(["bookings", "payments", "trips"], () => {
+  const { connected } = useTransitStream(["bookings", "payments", "trips", "shifts"], () => {
     loadBookings();
     refreshBoard();
   }, Boolean(user));
@@ -198,6 +251,13 @@ export function BookingClient({
       if (res.ok) setAvailability(res.data);
       setAvailabilityLoaded(true);
     });
+    getPublicStops().then((res) => {
+      if (res.ok && res.data.items.length > 0) {
+        setPublicStops(res.data.items);
+        const defaultRank = res.data.items.find((s) => s.isRank) ?? res.data.items[0];
+        setPickupStopId((cur) => cur || defaultRank.id);
+      }
+    });
     refreshBoard();
   }, [loadBookings, refreshBoard, router]);
 
@@ -219,11 +279,21 @@ export function BookingClient({
     if (!user || bookingBusy || assignedRide) return;
 
     setBookingError(null);
+    setWaitlistAlert(null);
     setBookingBusy(true);
     const scheduledForUtc = computeScheduledIso(timingPreset, customTime);
+    const matchedDropoff = destinationLocation
+      ? publicStops.find(
+          (s) =>
+            s.name.toLowerCase() === destinationLocation.toLowerCase() ||
+            s.code.toLowerCase() === destinationLocation.toLowerCase(),
+        )
+      : undefined;
     const res = await autoAssignBooking({
       vehicleCategory,
       partySize: clampedSeats,
+      pickupStopId: pickupStopId || null,
+      dropoffStopId: matchedDropoff?.id ?? null,
       scheduledForUtc,
       destinationLocation: destinationLocation || null,
     });
@@ -237,6 +307,35 @@ export function BookingClient({
     setAssignedRide(res.data);
     loadBookings();
     refreshBoard();
+  }
+
+  async function onQuickRate(booking: BookingItem, rating: number) {
+    if (ratingBusyId) return;
+    setRatingBusyId(booking.id);
+    const res = await submitFeedback({
+      tripId: booking.tripId,
+      kind: "RATING",
+      rating,
+      message: `Quick ride rating (${rating}/5)`,
+    });
+    setRatingBusyId(null);
+    if (res.ok) {
+      setRatedBookings((prev) => ({ ...prev, [booking.id]: rating }));
+    } else {
+      setPayMsg({ kind: "err", text: res.message });
+    }
+  }
+
+  function onRebook(booking: BookingItem) {
+    const cat = booking.vehicleCategory?.toUpperCase();
+    if (cat === "CAB" || cat === "SHUTTLE" || cat === "KEKE") {
+      setVehicleCategory(cat);
+    }
+    setPartySize(booking.partySize || 1);
+    setAssignedRide(null);
+    setBookingError(null);
+    setTab("book");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function onCancel(id: string) {
@@ -509,6 +608,28 @@ export function BookingClient({
                     </select>
                   </div>
 
+                  {publicStops.length > 0 ? (
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="bk-pickup">
+                        Pickup stop
+                      </label>
+                      <select
+                        id="bk-pickup"
+                        className={styles.select}
+                        value={pickupStopId}
+                        onChange={(e) => setPickupStopId(e.target.value)}
+                        disabled={bookingBusy}
+                      >
+                        {publicStops.map((stop) => (
+                          <option key={stop.id} value={stop.id}>
+                            {stop.name}
+                            {stop.isRank ? " (Park rank)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="bk-location">
                       Destination / location
@@ -582,6 +703,12 @@ export function BookingClient({
                   ) : null}
                 </div>
 
+                {waitlistAlert ? (
+                  <div className={`${styles.alert} ${styles.alertOk}`} role="status">
+                    {waitlistAlert}
+                  </div>
+                ) : null}
+
                 {timingPreset === "now" && selectedClass ? (
                   <p className={styles.fieldHint} role="status">
                     {selectedClass.loadingVehicles.some((vehicle) => vehicle.seatsRemaining >= clampedSeats)
@@ -603,6 +730,22 @@ export function BookingClient({
                         ? `Confirm ride (${formatNaira(estimatedTotalKobo)})`
                         : "Confirm ride"}
                   </button>
+                  {timingPreset === "now" &&
+                  selectedClass &&
+                  selectedClass.freeVehiclesInQueue === 0 &&
+                  !selectedClass.loadingVehicles.some((v) => v.seatsRemaining >= clampedSeats) ? (
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={() =>
+                        setWaitingForVehicle((cur) => (cur === vehicleCategory ? null : vehicleCategory))
+                      }
+                    >
+                      {waitingForVehicle === vehicleCategory
+                        ? `Waiting for ${selectedClass.label.toLowerCase()}… (Cancel)`
+                        : `Notify me when a ${selectedClass.label.toLowerCase()} checks in`}
+                    </button>
+                  ) : null}
                 </div>
               </form>
             )}
@@ -744,9 +887,18 @@ export function BookingClient({
                           {b.farePerSeatKobo ? formatNaira(b.farePerSeatKobo * b.partySize) : "—"}
                         </td>
                         <td>
-                          {b.status === "CONFIRMED" && (b.boardingDeadlineUtc || b.tripStartsAtUtc)
-                            ? formatCountdown(b.boardingDeadlineUtc ?? b.tripStartsAtUtc, nowMs)
-                            : formatDateTime(b.createdAtUtc)}
+                          {b.status === "CONFIRMED" && (b.boardingDeadlineUtc || b.tripStartsAtUtc) ? (
+                            <div>
+                              <div>{formatCountdown(b.boardingDeadlineUtc ?? b.tripStartsAtUtc, nowMs)}</div>
+                              {!paid ? (
+                                <div className={styles.mono} style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                                  Seat held — pay within {formatHoldCountdown(b.createdAtUtc, nowMs)}
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : (
+                            formatDateTime(b.createdAtUtc)
+                          )}
                         </td>
                         <td>
                           <div className={styles.btnRow}>
@@ -787,6 +939,37 @@ export function BookingClient({
                               >
                                 Cancel
                               </button>
+                            ) : null}
+                            {b.status === "COMPLETED" ? (
+                              <>
+                                {ratedBookings[b.id] ? (
+                                  <span className={`${styles.badge} ${styles.badgeOk}`}>
+                                    Rated {ratedBookings[b.id]}/5 ★
+                                  </span>
+                                ) : (
+                                  <div className={styles.btnRow} role="group" aria-label="Rate ride">
+                                    {[1, 2, 3, 4, 5].map((star) => (
+                                      <button
+                                        key={star}
+                                        type="button"
+                                        className={styles.btnSecondary}
+                                        disabled={ratingBusyId === b.id}
+                                        onClick={() => onQuickRate(b, star)}
+                                        title={`Rate ${star} star${star === 1 ? "" : "s"}`}
+                                      >
+                                        {star}★
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  onClick={() => onRebook(b)}
+                                >
+                                  Book same ride again
+                                </button>
+                              </>
                             ) : null}
                           </div>
                         </td>
