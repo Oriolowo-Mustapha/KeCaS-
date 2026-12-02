@@ -9,6 +9,9 @@ public sealed record CreateDriverCommand(
     Guid? UserId,
     Guid? OperatorId,
     string? LicenceNumber,
-    DateOnly LicenceExpiry) : ICommand<CreateDriverResult>;
+    DateOnly LicenceExpiry,
+    string? Name = null,
+    string? Email = null,
+    string? Phone = null) : ICommand<CreateDriverResult>;
 
 public sealed record CreateDriverResult(Guid Id, string LicenceNumber);

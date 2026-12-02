@@ -4,6 +4,7 @@ namespace kecas.domain.fleet;
 public interface IDriverRepository
 {
     Task<Driver?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Driver>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
 
     /// <summary>The driver record linked to a signed-in user account, if any (§8.1 "own" scope).</summary>
     Task<Driver?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);

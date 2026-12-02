@@ -19,6 +19,9 @@ internal sealed class DriverRepository(ApplicationDbContext context) : IDriverRe
 {
     public Task<Driver?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Drivers.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+    public async Task<IReadOnlyList<Driver>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+        ids.Count == 0 ? [] : await context.Drivers.AsNoTracking().Where(d => ids.Contains(d.Id)).ToListAsync(cancellationToken);
 
     public Task<Driver?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
         context.Drivers.FirstOrDefaultAsync(d => d.UserId == userId, cancellationToken);

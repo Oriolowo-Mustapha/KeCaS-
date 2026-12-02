@@ -81,5 +81,7 @@ public interface ITripRepository
     /// </summary>
     Task<bool> TryLockAsync(Guid tripId, CancellationToken cancellationToken = default);
 
+    Task<bool> TryLockLoadingAsync(Guid tripId, DateTime nowUtc, CancellationToken cancellationToken = default);
+
     void Add(Trip trip);
 }

@@ -2,6 +2,10 @@ namespace kecas.domain.fleet;
 
 public static class DriverErrors
 {
+    public static readonly Error AccountAlreadyLinked = new(
+        "Driver.AccountAlreadyLinked",
+        "This account is already linked to a driver.");
+
     public static readonly Error NotFound = new(
         "Driver.NotFound",
         "The specified driver was not found.");

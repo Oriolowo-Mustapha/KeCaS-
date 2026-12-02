@@ -7,6 +7,7 @@ import { PaginationBar } from "@/components/app/PaginationBar";
 import { useStaffSession } from "@/components/app/useStaffSession";
 import { useTransitStream } from "@/components/app/useTransitStream";
 import styles from "@/components/app/framed-sheet.module.css";
+import { bookingStatusLabel } from "@/lib/booking-state";
 import {
   completeBooking,
   confirmBooking,
@@ -16,7 +17,6 @@ import {
   listBookings,
   listPayments,
   noShowBooking,
-  recordPayment,
   rejectBooking,
   verifyRideCode,
   type BookingItem,
@@ -50,12 +50,6 @@ export default function BookingsPaymentsPage() {
   const [verifyCodeInput, setVerifyCodeInput] = useState("");
   const [markBoarded, setMarkBoarded] = useState(true);
   const [verifyResult, setVerifyResult] = useState<VerifyRideCodeResponse | null>(null);
-
-  // Payment form
-  const [bookingId, setBookingId] = useState("");
-  const [amountNaira, setAmountNaira] = useState("120");
-  const [method, setMethod] = useState<"CASH" | "TRANSFER" | "POS">("CASH");
-  const [reference, setReference] = useState("");
 
   const canManageBookings = hasPermission(user, "bookings:manage");
   const canRecordPayments = hasPermission(user, "payments:record");
@@ -168,26 +162,6 @@ export default function BookingsPaymentsPage() {
       })
     : bookings;
 
-  async function onRecordPayment(e: FormEvent) {
-    e.preventDefault();
-    setMsg(null);
-    const kobo = Math.round(Number(amountNaira) * 100);
-    const res = await recordPayment({
-      bookingId: bookingId.trim() || null,
-      amountKobo: kobo,
-      method,
-      status: "SUCCESSFUL",
-      reference: reference.trim() || null,
-    });
-    if (!res.ok) {
-      setMsg({ kind: "err", text: res.message });
-      return;
-    }
-    setMsg({ kind: "ok", text: "Payment recorded in ledger." });
-    setReference("");
-    refresh();
-  }
-
   return (
     <AppShell scopeLabel="Bookings & payments" nav={nav} user={user}>
       <div className={styles.pageHead}>
@@ -264,7 +238,7 @@ export default function BookingsPaymentsPage() {
                   {verifyResult.passengerName} ({verifyResult.partySize} seat
                   {verifyResult.partySize === 1 ? "" : "s"}) · {verifyResult.bookingCode} /{" "}
                   {verifyResult.rideCode ?? "—"} · Trip {verifyResult.tripCode} ({verifyResult.routeCode}) · Status:{" "}
-                  <strong>{verifyResult.status}</strong>
+                  <strong>{bookingStatusLabel(verifyResult.status, verifyResult.tripIsLive ?? verifyResult.boardedNow)}</strong>
                   {verifyResult.boardedNow ? " · Boarded now" : ""}
                 </div>
               ) : null}
@@ -295,8 +269,8 @@ export default function BookingsPaymentsPage() {
                   >
                     <option value="">All statuses</option>
                     <option value="REQUESTED">Requested</option>
-                    <option value="CONFIRMED">Confirmed</option>
-                    <option value="COMPLETED">Completed</option>
+                    <option value="CONFIRMED">Booked</option>
+                    <option value="COMPLETED">Occupied or completed</option>
                     <option value="REJECTED">Rejected</option>
                     <option value="CANCELLED">Cancelled</option>
                     <option value="NO_SHOW">No-show</option>
@@ -329,7 +303,7 @@ export default function BookingsPaymentsPage() {
                               {b.vehicleCode ? ` · ${b.vehicleCode}` : ""}
                             </td>
                             <td>
-                              <span className={styles.badge}>{b.status}</span>
+                              <span className={styles.badge}>{bookingStatusLabel(b.status, b.tripIsLive)}</span>
                             </td>
                             <td className={styles.mono}>{b.rideCode ?? "—"}</td>
                             <td className={styles.num}>{b.partySize}</td>
@@ -458,66 +432,9 @@ export default function BookingsPaymentsPage() {
         </>
       ) : (
         <>
-          {canRecordPayments ? (
-            <div className={styles.card}>
-              <div className={styles.cardTitle}>Record payment (outside-system ledger)</div>
-              <form onSubmit={onRecordPayment}>
-                <div className={styles.formGrid}>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Booking ID (optional)</label>
-                    <input
-                      className={`${styles.input} ${styles.mono}`}
-                      placeholder="Booking UUID"
-                      value={bookingId}
-                      onChange={(e) => setBookingId(e.target.value)}
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Amount (₦)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      className={styles.input}
-                      value={amountNaira}
-                      onChange={(e) => setAmountNaira(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Method</label>
-                    <select
-                      className={styles.select}
-                      value={method}
-                      onChange={(e) =>
-                        setMethod(e.target.value as "CASH" | "TRANSFER" | "POS")
-                      }
-                    >
-                      <option value="CASH">Cash</option>
-                      <option value="TRANSFER">Transfer</option>
-                      <option value="POS">POS</option>
-                    </select>
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Reference</label>
-                    <input
-                      className={styles.input}
-                      placeholder="Receipt / transfer ref"
-                      value={reference}
-                      onChange={(e) => setReference(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className={styles.formActions}>
-                  <button type="submit" className={styles.btnPrimary}>
-                    Record payment
-                  </button>
-                </div>
-              </form>
-            </div>
-          ) : null}
-
           <div className={styles.card}>
             <div className={styles.cardTitle}>Recorded payments</div>
+            <p className={styles.pageSub}>Bachs updates online payment status automatically.</p>
             {payments.length === 0 ? (
               <div className={styles.empty}>No payments recorded yet.</div>
             ) : (

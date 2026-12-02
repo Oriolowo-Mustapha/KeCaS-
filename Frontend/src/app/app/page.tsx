@@ -112,8 +112,10 @@ export default function AppOverviewPage() {
                       <tr>
                         <th>Vehicle</th>
                         <th className={styles.num}>Price</th>
-                        <th className={styles.num}>Loading</th>
-                        <th className={styles.num}>Queue</th>
+                        <th scope="col" className={styles.num}>Open seats</th>
+                        <th scope="col" className={styles.num}>Full</th>
+                        <th scope="col" className={styles.num}>En route</th>
+                        <th scope="col" className={styles.num}>Ready</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -123,7 +125,11 @@ export default function AppOverviewPage() {
                           <td className={styles.num}>
                             {item.fareKobo ? formatNaira(item.fareKobo) : "Not set"}
                           </td>
-                          <td className={styles.num}>{item.loadingVehicles.length}</td>
+                          <td className={styles.num}>
+                            {item.loadingVehicles.reduce((total, vehicle) => total + vehicle.seatsRemaining, 0)}
+                          </td>
+                          <td className={styles.num}>{item.fullVehicles ?? "—"}</td>
+                          <td className={styles.num}>{item.enRouteVehicles ?? "—"}</td>
                           <td className={styles.num}>{item.freeVehiclesInQueue}</td>
                         </tr>
                       ))}

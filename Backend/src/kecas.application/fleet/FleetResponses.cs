@@ -22,7 +22,8 @@ public sealed record DriverListItem(
     Guid OperatorId,
     string LicenceMasked,
     DateOnly LicenceExpiry,
-    string Status);
+    string Status,
+    string? Name = null);
 
 public sealed record ListDriversResponse(IReadOnlyList<DriverListItem> Items, int Page, int PageSize, int Total);
 

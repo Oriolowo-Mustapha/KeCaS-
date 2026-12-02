@@ -1,5 +1,8 @@
 "use client";
 
+import { BoardingScanner } from "./BoardingScanner";
+import { bookingStatusLabel } from "@/lib/booking-state";
+
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
 import { LiveBadge } from "@/components/app/LiveBadge";
@@ -47,6 +50,7 @@ export default function DriverConsolePage() {
   // Boarding pass / ride code verifier
   const [codeInput, setCodeInput] = useState("");
   const [verifyResult, setVerifyResult] = useState<VerifyRideCodeResponse | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
 
   const canViewVehicles = hasPermission(user, "vehicles:view");
@@ -164,11 +168,17 @@ export default function DriverConsolePage() {
 
   async function onVerifyCode(e: FormEvent) {
     e.preventDefault();
+    setScannerOpen(false);
+    await confirmBoarding(codeInput);
+  }
+
+  async function confirmBoarding(code: string) {
+    if (verifyBusy || !code.trim()) return;
     setMsg(null);
     setVerifyResult(null);
     setVerifyBusy(true);
     const res = await verifyRideCode({
-      code: codeInput.trim(),
+      code: code.trim(),
       tripId: activeTrip?.id ?? null,
       markBoarded: true,
     });
@@ -310,6 +320,27 @@ export default function DriverConsolePage() {
             <p className={styles.pageSub}>
               Enter the passenger&apos;s ride code or scan their QR boarding pass to verify and mark them boarded.
             </p>
+            <div className={styles.formActions}>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                aria-expanded={scannerOpen}
+                aria-controls="boarding-qr-scanner"
+                disabled={verifyBusy}
+                onClick={() => setScannerOpen((open) => !open)}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+                  <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M7 7h4v4H7zm6 6h4v4h-4z" />
+                </svg>
+                {scannerOpen ? "Close camera" : "Scan QR code"}
+              </button>
+            </div>
+            <div id="boarding-qr-scanner">
+              {scannerOpen ? <BoardingScanner onScan={(code) => {
+                setScannerOpen(false);
+                void confirmBoarding(code);
+              }} /> : null}
+            </div>
             <form onSubmit={onVerifyCode} style={{ marginTop: "1rem" }}>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="drv-code">
@@ -347,7 +378,7 @@ export default function DriverConsolePage() {
                   {verifyResult.partySize === 1 ? "" : "s"})
                 </div>
                 <div className={styles.mono} style={{ marginTop: "0.25rem", fontSize: "0.8125rem" }}>
-                  {verifyResult.bookingCode} · {verifyResult.rideCode ?? "—"} · {verifyResult.status}
+                  {verifyResult.bookingCode} · {verifyResult.rideCode ?? "—"} · {bookingStatusLabel(verifyResult.status, verifyResult.tripIsLive ?? verifyResult.boardedNow)}
                   {verifyResult.boardedNow ? " · Boarded now" : ""}
                 </div>
               </div>
@@ -434,7 +465,7 @@ export default function DriverConsolePage() {
                                     {item.bookingCode} · Ride: {item.rideCode ?? "—"}
                                   </div>
                                 </div>
-                                <span className={styles.badge}>{item.status}</span>
+                                <span className={styles.badge}>{bookingStatusLabel(item.status, isActive)}</span>
                               </div>
                             ))
                           )}

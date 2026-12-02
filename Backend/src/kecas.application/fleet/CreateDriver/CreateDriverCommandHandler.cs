@@ -6,6 +6,7 @@ using kecas.application.abstractions.data;
 internal sealed class CreateDriverCommandHandler(
     IDriverRepository driverRepository,
     IOperatorRepository operatorRepository,
+    IUserRepository userRepository,
     IAuditWriter auditWriter,
     IUnitOfWork unitOfWork)
     : ICommandHandler<CreateDriverCommand, CreateDriverResult>
@@ -38,11 +39,29 @@ internal sealed class CreateDriverCommandHandler(
             ? await GenerateNextLicenceNumberAsync(cancellationToken)
             : command.LicenceNumber.Trim().ToUpperInvariant();
 
+        var userId = command.UserId;
+        if (userId is null && !string.IsNullOrWhiteSpace(command.Email))
+        {
+            var user = await userRepository.GetByEmailAsync(command.Email.Trim().ToLowerInvariant(), cancellationToken);
+            if (user?.Roles.Any(role => role.Code == "DRIVER") == true)
+            {
+                userId = user.Id;
+            }
+        }
+
+        if (userId is { } linkedId && await driverRepository.GetByUserIdAsync(linkedId, cancellationToken) is not null)
+        {
+            return Result.Failure<CreateDriverResult>(DriverErrors.AccountAlreadyLinked);
+        }
+
         var driverResult = Driver.Create(
-            command.UserId,
+            userId,
             resolvedOperatorId,
             resolvedLicence,
-            command.LicenceExpiry);
+            command.LicenceExpiry,
+            command.Name,
+            command.Email,
+            command.Phone);
         if (driverResult.IsFailure)
         {
             return Result.Failure<CreateDriverResult>(driverResult.Error);

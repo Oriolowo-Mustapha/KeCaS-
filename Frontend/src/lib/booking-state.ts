@@ -11,3 +11,8 @@ export function availabilityMessage(
   if (availability.items.length === 0) return "No vehicles checked in right now.";
   return null;
 }
+export function bookingStatusLabel(status: string, tripIsLive?: boolean | null): string {
+  if (status === "CONFIRMED") return "Booked";
+  if (status === "COMPLETED" && tripIsLive) return "Occupied";
+  return status;
+}

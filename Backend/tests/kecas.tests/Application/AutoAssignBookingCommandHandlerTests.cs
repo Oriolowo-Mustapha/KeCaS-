@@ -72,7 +72,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
             });
         _vehicleRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([emptyVehicle, almostFullVehicle]);
-        _tripRepository.TryLockAsync(almostFullTrip.Id, Arg.Any<CancellationToken>()).Returns(true);
+        _tripRepository.TryLockLoadingAsync(almostFullTrip.Id, now, Arg.Any<CancellationToken>()).Returns(true);
         _bookingRepository.SumConfirmedPartySizeAsync(almostFullTrip.Id, Arg.Any<CancellationToken>()).Returns(2);
 
         var result = await CreateHandler().Handle(
@@ -184,7 +184,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
             .Returns(new Dictionary<Guid, int> { [fullTrip.Id] = 4 });
         _vehicleRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([vehicle]);
-        _tripRepository.TryLockAsync(fullTrip.Id, Arg.Any<CancellationToken>()).Returns(true);
+        _tripRepository.TryLockLoadingAsync(fullTrip.Id, now, Arg.Any<CancellationToken>()).Returns(true);
         _bookingRepository.SumConfirmedPartySizeAsync(fullTrip.Id, Arg.Any<CancellationToken>()).Returns(4);
 
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([fullTrip]);
@@ -242,7 +242,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([trip1, trip2]);
         _tripRepository.GetByIdAsync(trip2.Id, Arg.Any<CancellationToken>()).Returns(trip2);
         _vehicleRepository.GetByIdAsync(v2.Id, Arg.Any<CancellationToken>()).Returns(v2);
-        _tripRepository.TryLockAsync(trip2.Id, Arg.Any<CancellationToken>()).Returns(true);
+        _tripRepository.TryLockLoadingAsync(trip2.Id, now, Arg.Any<CancellationToken>()).Returns(true);
         _bookingRepository.SumConfirmedPartySizeAsync(trip2.Id, Arg.Any<CancellationToken>()).Returns(1);
 
         var result = await CreateHandler().Handle(

@@ -37,6 +37,12 @@ internal sealed class ProcessBachsWebhookCommandHandler(
             "refund.succeeded" or "collection.refunded" => PaymentStatus.Refunded,
             _ => payment.Status,
         };
+        if (targetStatus == payment.Status
+            || payment.Status == PaymentStatus.Refunded
+            || (payment.Status == PaymentStatus.Successful && targetStatus == PaymentStatus.Failed))
+        {
+            return Result.Success<ProcessBachsWebhookResponse?>(null);
+        }
 
         var before = JsonSerializer.Serialize(new { status = payment.Status.ToStorageValue() });
         payment.UpdateStatus(targetStatus);

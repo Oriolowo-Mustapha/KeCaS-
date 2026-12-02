@@ -22,6 +22,10 @@ internal sealed class VerifyRideCodeCommandHandler(
         "Booking.CodeRequired",
         "Enter or scan a ride code or booking code.");
 
+    public static readonly Error BoardingClosed = new(
+        "Booking.BoardingClosed",
+        "Boarding is closed for this trip.");
+
     public async Task<Result<VerifyRideCodeResponse>> Handle(
         VerifyRideCodeCommand command,
         CancellationToken cancellationToken)
@@ -93,6 +97,11 @@ internal sealed class VerifyRideCodeCommandHandler(
         var boardedNow = false;
         if (command.MarkBoarded && booking.Status == BookingStatus.Confirmed)
         {
+            if (!trip.IsLive)
+            {
+                return Result.Failure<VerifyRideCodeResponse>(BoardingClosed);
+            }
+
             var completeResult = booking.Complete(command.ActorId);
             if (completeResult.IsFailure)
             {
@@ -128,6 +137,7 @@ internal sealed class VerifyRideCodeCommandHandler(
             trip.TripCode,
             route?.Code ?? "—",
             trip.StartsAt,
-            boardedNow));
+            boardedNow,
+            trip.IsLive));
     }
 }

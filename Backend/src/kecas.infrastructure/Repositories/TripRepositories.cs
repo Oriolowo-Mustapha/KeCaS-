@@ -147,8 +147,8 @@ internal sealed class TripRepository(ApplicationDbContext context) : ITripReposi
         // Rule 3 (§5.1): IN_PROGRESS, or SCHEDULED starting within the horizon.
         var trips = await context.Trips
             .AsNoTracking()
-            .Where(t => t.Status == TripStatus.InProgress
-                || (t.Status == TripStatus.Scheduled && t.StartsAt <= horizonUtc && t.StartsAt > nowUtc))
+            .Where(t => (t.Status == TripStatus.InProgress && (t.Source != TripSource.Booking || t.EndsAt > nowUtc))
+                || (t.Status == TripStatus.Scheduled && t.StartsAt <= horizonUtc && t.EndsAt > nowUtc))
             .ToListAsync(cancellationToken);
 
         return trips;
@@ -163,6 +163,18 @@ internal sealed class TripRepository(ApplicationDbContext context) : ITripReposi
             .SqlQuery<Guid?>($"SELECT id AS \"Value\" FROM trips WHERE id = {tripId} FOR UPDATE")
             .FirstOrDefaultAsync(cancellationToken);
 
+        return locked.HasValue;
+    }
+
+    public async Task<bool> TryLockLoadingAsync(Guid tripId, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        var locked = await context.Database
+            .SqlQuery<Guid?>($"""
+                SELECT id AS "Value" FROM trips
+                WHERE id = {tripId} AND status = 'SCHEDULED' AND starts_at > {nowUtc}
+                FOR UPDATE
+                """)
+            .FirstOrDefaultAsync(cancellationToken);
         return locked.HasValue;
     }
 

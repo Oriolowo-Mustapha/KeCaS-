@@ -100,6 +100,9 @@ export default function FleetFaresPage() {
   // Add driver form
   const [drvOperatorId, setDrvOperatorId] = useState("");
   const [drvExpiry, setDrvExpiry] = useState("");
+  const [driverName, setDriverName] = useState("");
+  const [driverEmail, setDriverEmail] = useState("");
+  const [driverPhone, setDriverPhone] = useState("");
 
   // Propose / publish fare
   const [fareScope, setFareScope] = useState<"ROUTE" | "ZONE_PAIR">("ROUTE");
@@ -274,6 +277,9 @@ export default function FleetFaresPage() {
     e.preventDefault();
     setMsg(null);
     const res = await createDriver({
+      name: driverName.trim(),
+      email: driverEmail.trim(),
+      phone: driverPhone.trim() || null,
       operatorId: drvOperatorId || null,
       licenceExpiry: drvExpiry,
     });
@@ -287,6 +293,9 @@ export default function FleetFaresPage() {
         ? `Driver registered (${res.data.licenceNumber}).`
         : "Driver registered.",
     });
+    setDriverName("");
+    setDriverEmail("");
+    setDriverPhone("");
     refresh();
   }
 
@@ -695,8 +704,24 @@ export default function FleetFaresPage() {
           {canManageDrivers ? (
             <div className={styles.card}>
               <div className={styles.cardTitle}>Add driver</div>
+              <p className={styles.pageSub}>Use the driver’s sign-in email if they already have a driver account.</p>
               <form onSubmit={onCreateDriver}>
                 <div className={styles.formGrid}>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="driver-name">Driver name</label>
+                    <input id="driver-name" className={styles.input} value={driverName}
+                      onChange={(e) => setDriverName(e.target.value)} maxLength={120} required />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="driver-email">Driver email</label>
+                    <input id="driver-email" type="email" className={styles.input} value={driverEmail}
+                      onChange={(e) => setDriverEmail(e.target.value)} maxLength={254} required />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="driver-phone">Driver phone (optional)</label>
+                    <input id="driver-phone" type="tel" className={styles.input} value={driverPhone}
+                      onChange={(e) => setDriverPhone(e.target.value)} maxLength={32} />
+                  </div>
                   <div className={styles.field}>
                     <label className={styles.label}>Ownership / Operator</label>
                     <select
@@ -757,7 +782,7 @@ export default function FleetFaresPage() {
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Driver ID</th>
+                      <th>Driver</th>
                       <th>Licence (masked)</th>
                       <th>Expiry</th>
                       <th>Status</th>
@@ -767,7 +792,7 @@ export default function FleetFaresPage() {
                   <tbody>
                     {drivers.map((d) => (
                       <tr key={d.id}>
-                        <td className={styles.mono}>{d.id.slice(0, 8)}</td>
+                        <td>{d.name ?? d.id.slice(0, 8)}</td>
                         <td className={styles.mono}>{d.licenceMasked}</td>
                         <td className={styles.mono}>{d.licenceExpiry}</td>
                         <td>

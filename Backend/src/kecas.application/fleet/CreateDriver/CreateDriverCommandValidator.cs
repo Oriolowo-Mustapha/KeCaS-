@@ -15,5 +15,10 @@ internal sealed class CreateDriverCommandValidator : AbstractValidator<CreateDri
 
         RuleFor(c => c.LicenceExpiry)
             .NotEmpty();
+
+        RuleFor(c => c.Name).MaximumLength(120);
+        RuleFor(c => c.Email).MaximumLength(254).EmailAddress()
+            .When(c => !string.IsNullOrWhiteSpace(c.Email));
+        RuleFor(c => c.Phone).MaximumLength(32);
     }
 }

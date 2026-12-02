@@ -361,6 +361,11 @@ namespace kecas.infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("contact_email");
+
                     b.Property<DateOnly>("LicenceExpiry")
                         .HasColumnType("date")
                         .HasColumnName("licence_expiry");
@@ -371,9 +376,19 @@ namespace kecas.infrastructure.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("licence_number");
 
+                    b.Property<string>("Name")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
                     b.Property<Guid>("OperatorId")
                         .HasColumnType("uuid")
                         .HasColumnName("operator_id");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("phone");
 
                     b.Property<string>("Status")
                         .IsRequired()

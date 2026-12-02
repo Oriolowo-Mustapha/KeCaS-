@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { LiveBadge } from "@/components/app/LiveBadge";
 import { useTransitStream } from "@/components/app/useTransitStream";
 import { dashboardPathFor, isStaffRole } from "@/lib/auth-validation";
-import { availabilityMessage, canCancelBooking } from "@/lib/booking-state";
+import { availabilityMessage, bookingStatusLabel, canCancelBooking } from "@/lib/booking-state";
 import { RideDocumentDialog, type RideDocument } from "./RideDocumentDialog";
 import { FUNAAB_STOPS } from "@/lib/funaab-router";
 import styles from "@/components/app/framed-sheet.module.css";
@@ -426,7 +426,7 @@ export function BookingClient({
                         setRideDocument({
                           kind: "pass",
                           driverFirstName: assignedRide.driverFirstName,
-                          ride: { ...assignedRide, partySize: clampedSeats, tripStartsAtUtc: assignedRide.startsAtUtc },
+                          ride: { ...assignedRide, partySize: clampedSeats, tripStartsAtUtc: assignedRide.startsAtUtc, tripIsLive: true },
                         });
                       }}
                     >
@@ -570,6 +570,15 @@ export function BookingClient({
                   ) : null}
                 </div>
 
+                {timingPreset === "now" && selectedClass ? (
+                  <p className={styles.fieldHint} role="status">
+                    {selectedClass.loadingVehicles.some((vehicle) => vehicle.seatsRemaining >= clampedSeats)
+                      ? `A loading ${selectedClass.label.toLowerCase()} has room for your party.`
+                      : selectedClass.freeVehiclesInQueue > 0
+                        ? `KeCaS will assign the next available ${selectedClass.label.toLowerCase()}.`
+                        : `No ${selectedClass.label.toLowerCase()} has room for your party right now.`}
+                  </p>
+                ) : null}
                 <div className={styles.formActions}>
                   <button
                     type="submit"
@@ -595,8 +604,8 @@ export function BookingClient({
                   <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Category</th>
-                      <th className={styles.num}>Available</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className={styles.num}>Vehicles</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -702,7 +711,7 @@ export function BookingClient({
                       <tr key={b.id}>
                         <td className={styles.mono}>{b.bookingCode}</td>
                         <td>
-                          <span className={statusBadgeClass(b.status)}>{b.status}</span>
+                          <span className={statusBadgeClass(b.status)}>{bookingStatusLabel(b.status, b.tripIsLive)}</span>
                           {paid ? (
                             <span
                               className={`${styles.badge} ${styles.badgeOk}`}

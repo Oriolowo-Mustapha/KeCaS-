@@ -10,6 +10,8 @@ using kecas.domain.abstractions;
 /// </summary>
 public sealed class Trip : Entity
 {
+    public const int BookingRoundTripMinutes = 30;
+
     private Trip(
         Guid id,
         string tripCode,
@@ -200,6 +202,32 @@ public sealed class Trip : Entity
         EndsAt = actualEndUtc;
         Status = TripStatus.Completed;
         return Result.Success();
+    }
+
+    public bool AdvanceBookingWindow(DateTime nowUtc, bool hasRiders)
+    {
+        if (Source != TripSource.Booking || !IsLive || nowUtc < StartsAt)
+        {
+            return false;
+        }
+
+        var previous = Status;
+        if (Status == TripStatus.Scheduled)
+        {
+            if (!hasRiders)
+            {
+                return Cancel("No active bookings at departure.").IsSuccess;
+            }
+
+            Start();
+        }
+
+        if (nowUtc >= EndsAt)
+        {
+            Complete(EndsAt);
+        }
+
+        return Status != previous;
     }
 
     /// <summary>SCHEDULED or IN_PROGRESS → CANCELLED with a mandatory reason (§5.3).</summary>

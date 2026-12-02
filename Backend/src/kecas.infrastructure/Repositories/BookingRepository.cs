@@ -46,7 +46,8 @@ internal sealed class BookingRepository(ApplicationDbContext context) : IBooking
     {
         // BR-09: read INSIDE the confirm transaction, after the trip row lock.
         var sum = await context.Bookings
-            .Where(b => b.TripId == tripId && b.Status == BookingStatus.Confirmed)
+            .Where(b => b.TripId == tripId
+                && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Completed))
             .SumAsync(b => (int?)b.PartySize, cancellationToken);
 
         return sum ?? 0;
@@ -63,7 +64,8 @@ internal sealed class BookingRepository(ApplicationDbContext context) : IBooking
 
         return await context.Bookings
             .AsNoTracking()
-            .Where(b => tripIds.Contains(b.TripId) && b.Status == BookingStatus.Confirmed)
+            .Where(b => tripIds.Contains(b.TripId)
+                && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Completed))
             .GroupBy(b => b.TripId)
             .Select(g => new { TripId = g.Key, Seats = g.Sum(b => b.PartySize) })
             .ToDictionaryAsync(x => x.TripId, x => x.Seats, cancellationToken);

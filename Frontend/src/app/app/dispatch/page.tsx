@@ -290,7 +290,7 @@ export default function DispatchPage() {
         <div>
           <h1 className={styles.pageTitle}>Trips &amp; shifts</h1>
           <p className={styles.pageSub}>
-            Schedule runs, start or complete active trips, and manage driver rank check-ins.
+            Track automatic booking trips and manage driver rank check-ins.
           </p>
         </div>
         <div className={styles.btnRow}>
@@ -358,7 +358,7 @@ export default function DispatchPage() {
                       <th>Route</th>
                       <th>Vehicle</th>
                       <th className={styles.num}>Price</th>
-                      <th className={styles.num}>Seats</th>
+                      <th className={styles.num}>Seats booked</th>
                       <th>Status</th>
                       <th>Window</th>
                       <th>Actions</th>
@@ -377,6 +377,8 @@ export default function DispatchPage() {
                         </td>
                         <td className={styles.num}>
                           {t.confirmedSeats}/{t.vehicleCapacity ?? "—"}
+                          {t.vehicleCapacity != null && t.confirmedSeats >= t.vehicleCapacity && t.status === "SCHEDULED"
+                            ? " · Full" : ""}
                         </td>
                         <td>
                           <span className={styles.badge}>{t.status}</span>
@@ -385,6 +387,9 @@ export default function DispatchPage() {
                           {formatDateTime(t.startsAtUtc)} → {formatDateTime(t.endsAtUtc)}
                         </td>
                         <td>
+                          {t.source === "BOOKING" ? (
+                            <span className={styles.badge}>Automatic</span>
+                          ) : (
                           <div className={styles.btnRow}>
                             {t.status === "SCHEDULED" ? (
                               <button
@@ -430,6 +435,7 @@ export default function DispatchPage() {
                               </button>
                             ) : null}
                           </div>
+                          )}
                         </td>
                       </tr>
                     ))}

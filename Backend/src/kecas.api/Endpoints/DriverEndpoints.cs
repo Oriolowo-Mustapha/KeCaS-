@@ -49,7 +49,10 @@ public static class DriverEndpoints
                 request.UserId,
                 request.OperatorId,
                 request.LicenceNumber,
-                request.LicenceExpiry);
+                request.LicenceExpiry,
+                request.Name,
+                request.Email,
+                request.Phone);
 
             var result = await sender.Send(command, cancellationToken);
             return result.IsSuccess
@@ -100,7 +103,10 @@ public sealed record CreateDriverRequest(
     Guid? UserId,
     Guid? OperatorId,
     string? LicenceNumber,
-    DateOnly LicenceExpiry);
+    DateOnly LicenceExpiry,
+    string? Name = null,
+    string? Email = null,
+    string? Phone = null);
 
 public sealed record UpdateDriverRequest(
     string? LicenceNumber,

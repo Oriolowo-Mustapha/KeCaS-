@@ -19,4 +19,5 @@ public sealed record VerifyRideCodeResponse(
     string TripCode,
     string RouteCode,
     DateTime StartsAtUtc,
-    bool BoardedNow);
+    bool BoardedNow,
+    bool TripIsLive = false);

@@ -19,6 +19,8 @@ public sealed record BookingListItem(
     string? DecisionReason,
     DateTime CreatedAtUtc,
     DateTime? TripStartsAtUtc = null,
-    DateTime? BoardingDeadlineUtc = null);
+    DateTime? BoardingDeadlineUtc = null,
+    string? DriverName = null,
+    bool? TripIsLive = null);
 
 public sealed record ListBookingsResponse(IReadOnlyList<BookingListItem> Items, int Page, int PageSize, int Total);

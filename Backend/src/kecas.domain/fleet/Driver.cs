@@ -42,12 +42,18 @@ public sealed class Driver : Entity
     public DateOnly LicenceExpiry { get; private set; }
 
     public DriverStatus Status { get; private set; }
+    public string? Name { get; private set; }
+    public string? ContactEmail { get; private set; }
+    public string? Phone { get; private set; }
 
     public static Result<Driver> Create(
         Guid? userId,
         Guid operatorId,
         string licenceNumber,
-        DateOnly licenceExpiry)
+        DateOnly licenceExpiry,
+        string? name = null,
+        string? contactEmail = null,
+        string? phone = null)
     {
         if (operatorId == Guid.Empty)
         {
@@ -70,7 +76,12 @@ public sealed class Driver : Entity
             operatorId,
             licenceNumber.Trim(),
             licenceExpiry,
-            DriverStatus.Active);
+            DriverStatus.Active)
+        {
+            Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
+            ContactEmail = string.IsNullOrWhiteSpace(contactEmail) ? null : contactEmail.Trim().ToLowerInvariant(),
+            Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
+        };
     }
 
     /// <summary>

@@ -160,6 +160,14 @@ public static class PaymentEndpoints
             var data = root.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Object
                 ? dataProp
                 : root;
+            if (eventType.Equals("checkout.completed", StringComparison.OrdinalIgnoreCase)
+                && (!data.TryGetProperty("payment_status", out var paymentStatus)
+                    || paymentStatus.ValueKind != JsonValueKind.String
+                    || !string.Equals(paymentStatus.GetString(), "paid", StringComparison.OrdinalIgnoreCase)))
+            {
+                return Results.Ok(new { received = true });
+            }
+
 
             var reference = data.TryGetProperty("reference", out var refProp) && refProp.ValueKind == JsonValueKind.String
                 ? refProp.GetString()

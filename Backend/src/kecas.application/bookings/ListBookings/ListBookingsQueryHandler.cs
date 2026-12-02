@@ -2,13 +2,16 @@ namespace kecas.application.bookings.ListBookings;
 
 using kecas.domain.bookings;
 using kecas.domain.fares;
+using kecas.domain.fleet;
 
 internal sealed class ListBookingsQueryHandler(
     IBookingRepository bookingRepository,
     ITripRepository tripRepository,
     IRouteRepository routeRepository,
     IVehicleRepository vehicleRepository,
-    IFareRepository fareRepository)
+    IFareRepository fareRepository,
+    IDriverRepository driverRepository,
+    IUserRepository userRepository)
     : IQueryHandler<ListBookingsQuery, ListBookingsResponse>
 {
     private const int MaxPageSize = 50;
@@ -43,6 +46,15 @@ internal sealed class ListBookingsQueryHandler(
             .ToList();
         var vehicleById = (await vehicleRepository.ListByIdsAsync(vehicleIds, cancellationToken))
             .ToDictionary(v => v.Id);
+
+        var driverIds = tripById.Values.Where(t => t.DriverId.HasValue)
+            .Select(t => t.DriverId!.Value).Distinct().ToList();
+        var drivers = await driverRepository.ListByIdsAsync(driverIds, cancellationToken);
+        var linkedUserIds = drivers.Where(d => d.Name is null && d.UserId.HasValue)
+            .Select(d => d.UserId!.Value).Distinct().ToList();
+        var users = (await userRepository.ListByIdsAsync(linkedUserIds, cancellationToken)).ToDictionary(u => u.Id);
+        var driverNames = drivers.ToDictionary(d => d.Id,
+            d => d.Name ?? (d.UserId is { } id ? users.GetValueOrDefault(id)?.FullName : null));
 
         var publishedFareByRouteId = new Dictionary<Guid, int>();
         foreach (var routeId in routeIds)
@@ -90,7 +102,9 @@ internal sealed class ListBookingsQueryHandler(
                     b.DecisionReason,
                     b.CreatedAtUtc,
                     trip?.StartsAt,
-                    b.BoardingDeadlineUtc ?? trip?.StartsAt);
+                    b.BoardingDeadlineUtc ?? trip?.StartsAt,
+                    trip?.DriverId is { } driverId ? driverNames.GetValueOrDefault(driverId) : null,
+                    trip?.IsLive);
             })
             .ToList();
 

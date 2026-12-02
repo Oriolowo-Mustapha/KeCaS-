@@ -95,7 +95,7 @@ internal sealed class AutoAssignBookingCommandHandler(
                 var preferredTrip = await tripRepository.GetByIdAsync(preferredTripId, cancellationToken);
                 if (preferredTrip is null
                     || preferredTrip.Status != TripStatus.Scheduled
-                    || preferredTrip.EndsAt <= nowUtc
+                    || preferredTrip.StartsAt <= nowUtc
                     || preferredTrip.VehicleId is not { } prefVehicleId)
                 {
                     await unitOfWork.RollbackTransactionAsync(cancellationToken);
@@ -111,7 +111,7 @@ internal sealed class AutoAssignBookingCommandHandler(
                     return Result.Failure<AutoAssignBookingResult>(BookingErrors.VehicleFull);
                 }
 
-                if (!await tripRepository.TryLockAsync(preferredTrip.Id, cancellationToken))
+                if (!await tripRepository.TryLockLoadingAsync(preferredTrip.Id, dateTimeProvider.UtcNow, cancellationToken))
                 {
                     await unitOfWork.RollbackTransactionAsync(cancellationToken);
                     return Result.Failure<AutoAssignBookingResult>(BookingErrors.VehicleFull);
@@ -142,7 +142,8 @@ internal sealed class AutoAssignBookingCommandHandler(
             if (isBoardNow)
             {
                 var scheduledTrips = activeTrips
-                    .Where(t => t.Status == TripStatus.Scheduled && t.VehicleId.HasValue && t.EndsAt > nowUtc)
+                    .Where(t => t.Status == TripStatus.Scheduled && t.VehicleId.HasValue
+                        && t.StartsAt > nowUtc && t.StartsAt <= nowUtc.AddMinutes(10))
                     .ToList();
 
                 var confirmedByTripId = await bookingRepository.SumConfirmedByTripIdsAsync(
@@ -170,7 +171,7 @@ internal sealed class AutoAssignBookingCommandHandler(
                         continue;
                     }
 
-                    if (!await tripRepository.TryLockAsync(candidate.Id, cancellationToken))
+                    if (!await tripRepository.TryLockLoadingAsync(candidate.Id, dateTimeProvider.UtcNow, cancellationToken))
                     {
                         continue;
                     }
@@ -199,8 +200,7 @@ internal sealed class AutoAssignBookingCommandHandler(
             var startsAtUtc = command.ScheduledForUtc is { } sched && sched > nowUtc.AddMinutes(2)
                 ? sched.ToUniversalTime()
                 : nowUtc.AddMinutes(10);
-            var routeMinutes = route is not null && route.Stops.Count > 0 ? route.Stops.Max(s => s.MinsFromStart) : 15;
-            var endsAtUtc = startsAtUtc.AddMinutes(Math.Clamp(routeMinutes + 10, 20, 45));
+            var endsAtUtc = startsAtUtc.AddMinutes(Trip.BookingRoundTripMinutes);
 
             var busyVehicleIds = activeTrips
                 .Where(t => t.VehicleId.HasValue && t.StartsAt < endsAtUtc && t.EndsAt > startsAtUtc)
@@ -354,7 +354,7 @@ internal sealed class AutoAssignBookingCommandHandler(
                     status = newBooking.Status.ToStorageValue(),
                 }));
 
-            var driverFirstName = await GetDriverFirstNameAsync(selectedDriver, cancellationToken);
+            var driverName = await GetDriverNameAsync(selectedDriver, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
 
@@ -382,7 +382,8 @@ internal sealed class AutoAssignBookingCommandHandler(
                 totalNewFareKobo,
                 ModeFifoNextDriver,
                 newBooking.BoardingDeadlineUtc,
-                driverFirstName));
+                driverName?.Split(' ', 2)[0],
+                driverName));
         }
         catch
         {
@@ -455,7 +456,7 @@ internal sealed class AutoAssignBookingCommandHandler(
         var driver = candidate.DriverId is { } driverId
             ? await driverRepository.GetByIdAsync(driverId, cancellationToken)
             : null;
-        var driverFirstName = await GetDriverFirstNameAsync(driver, cancellationToken);
+        var driverName = await GetDriverNameAsync(driver, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await unitOfWork.CommitTransactionAsync(cancellationToken);
 
@@ -483,18 +484,24 @@ internal sealed class AutoAssignBookingCommandHandler(
             totalFareKobo,
             mode,
             booking.BoardingDeadlineUtc,
-            driverFirstName));
+            driverName?.Split(' ', 2)[0],
+            driverName));
     }
 
-    private async Task<string?> GetDriverFirstNameAsync(Driver? driver, CancellationToken cancellationToken)
+    private async Task<string?> GetDriverNameAsync(Driver? driver, CancellationToken cancellationToken)
     {
+        if (driver?.Name is { } name)
+        {
+            return name;
+        }
+
         if (driver?.UserId is not { } userId)
         {
             return null;
         }
 
         var user = await userRepository.GetByIdAsync(userId, cancellationToken);
-        return user?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return user?.FullName;
     }
 
     private static VehicleCategory MapRouteCategoryToVehicle(RouteCategory category) => category switch

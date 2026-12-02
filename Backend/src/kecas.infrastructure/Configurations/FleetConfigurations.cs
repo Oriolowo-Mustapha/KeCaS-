@@ -120,6 +120,9 @@ internal sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
         builder.HasKey(d => d.Id);
 
         builder.Property(d => d.UserId);
+        builder.Property(d => d.Name).HasMaxLength(120);
+        builder.Property(d => d.ContactEmail).HasMaxLength(254);
+        builder.Property(d => d.Phone).HasMaxLength(32);
 
         builder.HasOne<User>()
             .WithMany()

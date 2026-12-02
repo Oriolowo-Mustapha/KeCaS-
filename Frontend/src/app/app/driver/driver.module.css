@@ -60,3 +60,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.scanner {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+
+.scannerPreview {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 20rem;
+  object-fit: contain;
+  border-radius: var(--radius-control);
+  background: var(--color-forest-deep);
+}

@@ -36,12 +36,11 @@ internal sealed class GetRouteQueueQueryHandler(
         var allVehicles = await vehicleRepository.ListAllAsync(cancellationToken);
         var allDrivers = await driverRepository.ListAsync(1, 200, cancellationToken: cancellationToken);
 
-        var scheduledTripIds = activeTrips
-            .Where(t => t.Status == TripStatus.Scheduled)
-            .Select(t => t.Id)
+        var loadingTrips = activeTrips
+            .Where(t => t.Status == TripStatus.Scheduled && t.StartsAt > nowUtc && t.StartsAt <= nowUtc.AddMinutes(10))
             .ToList();
         var confirmedByTripId = await bookingRepository.SumConfirmedByTripIdsAsync(
-            scheduledTripIds, cancellationToken);
+            loadingTrips.Select(t => t.Id).ToList(), cancellationToken);
 
         var vehicleById = allVehicles.ToDictionary(v => v.Id);
         var busyVehicleIds = activeTrips
@@ -58,9 +57,7 @@ internal sealed class GetRouteQueueQueryHandler(
         var items = new List<RouteQueueItem>(activeRoutes.Count);
         foreach (var route in activeRoutes)
         {
-            var routeLoadingTrips = activeTrips
-                .Where(t => t.RouteId == route.Id && t.Status == TripStatus.Scheduled && t.VehicleId.HasValue)
-                .ToList();
+            var routeLoadingTrips = loadingTrips.Where(t => t.RouteId == route.Id && t.VehicleId.HasValue);
 
             var loadingVehicles = 0;
             var openLoadingSeats = 0;

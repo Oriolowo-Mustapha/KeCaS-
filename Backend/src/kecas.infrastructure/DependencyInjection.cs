@@ -79,6 +79,7 @@ public static class DependencyInjection
 
         // The stale-shift guard (§5.1): closes shifts left open too long.
         services.AddHostedService<StaleShiftSweeper>();
+        services.AddHostedService<BookingTripSweeper>();
 
         // The notice expiry job (FR-22, §3.1): expires notices past their end.
         services.AddHostedService<NoticeExpirySweeper>();

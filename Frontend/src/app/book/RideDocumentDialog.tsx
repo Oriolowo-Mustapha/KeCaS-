@@ -5,12 +5,13 @@ import { QrCodeSvg } from "@/components/QrCodeSvg";
 import styles from "@/components/app/framed-sheet.module.css";
 import { formatDateTime, formatNaira, type BookingItem, type MyPaymentItem } from "@/lib/app-api";
 import { buildBoardingPassPayload } from "@/lib/qr-svg";
+import { bookingStatusLabel } from "@/lib/booking-state";
 import documentStyles from "./ride-document.module.css";
 
 type RideDetails = Pick<BookingItem,
   "bookingCode" | "rideCode" | "partySize" | "status" | "tripCode" | "routeCode" |
   "vehicleCode" | "vehiclePlate" | "vehicleCategory" | "farePerSeatKobo" |
-  "tripStartsAtUtc" | "boardingDeadlineUtc"
+  "tripStartsAtUtc" | "boardingDeadlineUtc" | "driverName" | "tripIsLive"
 >;
 
 export type RideDocument =
@@ -34,7 +35,8 @@ export function RideDocumentDialog({ document, onClose }: { document: RideDocume
   const vehicle = [ride.vehicleCode, ride.vehiclePlate].filter(Boolean).join(" · ");
   const details: [string, string | number | null | undefined][] = [
     ["Booking", ride.bookingCode],
-    ["Booking status", isPass ? ride.status : null],
+    ["Booking status", isPass ? bookingStatusLabel(ride.status, ride.tripIsLive) : null],
+    ["Driver", ride.driverName ?? (isPass ? document.driverFirstName : null)],
     ["Seats", ride.partySize],
     ["Vehicle", vehicle || null],
     ["Vehicle type", ride.vehicleCategory],
@@ -44,7 +46,6 @@ export function RideDocumentDialog({ document, onClose }: { document: RideDocume
 
   if (isPass) {
     details.push(
-      ["Driver", document.driverFirstName],
       ["Departure", ride.tripStartsAtUtc ? formatDateTime(ride.tripStartsAtUtc) : null],
       ["Board by", ride.boardingDeadlineUtc ? formatDateTime(ride.boardingDeadlineUtc) : null],
       ["Fare", ride.farePerSeatKobo === null ? null : formatNaira(ride.farePerSeatKobo * ride.partySize)],

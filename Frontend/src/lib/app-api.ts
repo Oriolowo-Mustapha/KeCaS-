@@ -39,6 +39,8 @@ export interface BookingItem {
   createdAtUtc: string;
   tripStartsAtUtc?: string | null;
   boardingDeadlineUtc?: string | null;
+  driverName?: string | null;
+  tripIsLive?: boolean | null;
 }
 
 export interface BookableTrip {
@@ -76,6 +78,7 @@ export interface AutoAssignBookingResponse {
   assignmentMode: "SELECTED_LOADING_VEHICLE" | "FILLING_LOADING_VEHICLE" | "FIFO_NEXT_DRIVER";
   boardingDeadlineUtc?: string | null;
   driverFirstName?: string | null;
+  driverName?: string | null;
 }
 
 export interface LoadingVehicleItem {
@@ -103,6 +106,8 @@ export interface VehicleBoardClassItem {
   fareKobo: number | null;
   freeVehiclesInQueue: number;
   loadingVehicles: LoadingVehicleItem[];
+  fullVehicles?: number;
+  enRouteVehicles?: number;
   locationFares?: LocationFareItem[];
 }
 
@@ -168,6 +173,7 @@ export interface DriverItem {
   licenceMasked: string;
   licenceExpiry: string;
   status: string;
+  name?: string | null;
 }
 
 export interface ZoneItem {
@@ -316,6 +322,7 @@ export interface VerifyRideCodeResponse {
   routeCode: string;
   startsAtUtc: string;
   boardedNow: boolean;
+  tripIsLive?: boolean;
 }
 
 export interface MyPaymentItem {
@@ -622,6 +629,9 @@ export const listDrivers = (page = 1, pageSize = 50) =>
   apiFetch<Paged<DriverItem>>(`/api/v1/drivers?page=${page}&pageSize=${pageSize}`);
 
 export const createDriver = (body: {
+  name?: string;
+  email?: string;
+  phone?: string | null;
   userId?: string | null;
   operatorId?: string | null;
   licenceNumber?: string | null;
