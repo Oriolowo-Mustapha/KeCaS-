@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import styles from "@/components/app/framed-sheet.module.css";
+import { CardListSkeleton } from "@/components/ui/Skeleton";
 import { getRoutes } from "@/lib/server-data";
 import { BookingClient } from "./BookingClient";
 
@@ -7,7 +7,13 @@ type Search = Promise<{ vehicle?: string; route?: string; seats?: string; when?:
 
 export default function BookPage({ searchParams }: { searchParams: Search }) {
   return (
-    <Suspense fallback={<div className={styles.empty} role="status">Loading seat desk…</div>}>
+    <Suspense
+      fallback={
+        <div style={{ padding: "2rem", maxWidth: "60rem", marginInline: "auto" }} role="status">
+          <CardListSkeleton count={3} />
+        </div>
+      }
+    >
       <BookContent searchParams={searchParams} />
     </Suspense>
   );

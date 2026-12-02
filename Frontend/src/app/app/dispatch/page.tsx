@@ -5,6 +5,8 @@ import { AppShell } from "@/components/app/AppShell";
 import { LiveBadge } from "@/components/app/LiveBadge";
 import { PaginationBar } from "@/components/app/PaginationBar";
 import { RouteSequence } from "@/components/RouteSequence";
+import { TabPanel } from "@/components/ui/MotionPrimitives";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useStaffSession } from "@/components/app/useStaffSession";
 import { useTransitStream } from "@/components/app/useTransitStream";
 import styles from "@/components/app/framed-sheet.module.css";
@@ -325,8 +327,12 @@ export default function DispatchPage() {
       </div>
 
       {loading ? (
-        <div className={styles.empty}>Loading…</div>
-      ) : tab === "trips" ? (
+        <div className={styles.card}>
+          <TableSkeleton rows={5} cols={6} />
+        </div>
+      ) : (
+        <TabPanel motionKey={tab}>
+        {tab === "trips" ? (
         <>
           <div className={styles.card}>
             <div className={styles.cardTitle}>
@@ -614,6 +620,8 @@ export default function DispatchPage() {
             />
           </div>
         </>
+        )}
+        </TabPanel>
       )}
     </AppShell>
   );

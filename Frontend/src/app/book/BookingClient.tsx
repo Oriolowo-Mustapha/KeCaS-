@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import { AppShell } from "@/components/app/AppShell";
 import { LiveBadge } from "@/components/app/LiveBadge";
+import { TabPanel } from "@/components/ui/MotionPrimitives";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useTransitStream } from "@/components/app/useTransitStream";
 import { dashboardPathFor, isStaffRole } from "@/lib/auth-validation";
 import { availabilityMessage, bookingStatusLabel, canCancelBooking } from "@/lib/booking-state";
@@ -364,6 +367,7 @@ export function BookingClient({
         </button>
       </div>
 
+      <TabPanel motionKey={tab}>
       {tab === "book" ? (
         <div className={styles.splitGrid}>
           <div className={styles.card}>
@@ -387,7 +391,15 @@ export function BookingClient({
                 </div>
               </div>
             ) : assignedRide ? (
-              <div className={styles.boardingPass} role="region" aria-label="Assigned ride summary" style={{ marginBottom: "1rem" }}>
+              <motion.div
+                className={styles.boardingPass}
+                role="region"
+                aria-label="Assigned ride summary"
+                style={{ marginBottom: "1rem" }}
+                initial={{ opacity: 0, scale: 0.98, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              >
                 <div className={styles.boardingPassMeta} style={{ gridColumn: "1 / -1" }}>
                   <div className={styles.cardTitle}>
                     <h2 tabIndex={-1} ref={focusAssignedDriver}>
@@ -441,7 +453,7 @@ export function BookingClient({
                     </button>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             ) : (
               <form onSubmit={onAutoAssignRide} aria-labelledby="ride-details-title" aria-busy={bookingBusy}>
                 {bookingError ? (
@@ -681,7 +693,7 @@ export function BookingClient({
           {!user ? (
             <div className={styles.empty}>Sign in to view your seat requests.</div>
           ) : loadingBookings ? (
-            <div className={styles.empty}>Loading…</div>
+            <TableSkeleton rows={4} cols={6} />
           ) : bookings.length === 0 ? (
             <div className={styles.empty}>No seat requests yet.</div>
           ) : (
@@ -878,6 +890,7 @@ export function BookingClient({
           </form>
         </div>
       ) : null}
+      </TabPanel>
       {rideDocument ? (
         <RideDocumentDialog document={rideDocument} onClose={() => setRideDocument(null)} />
       ) : null}

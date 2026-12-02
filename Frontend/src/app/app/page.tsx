@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app/AppShell";
+import { FadeIn } from "@/components/ui/MotionPrimitives";
+import { CardListSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 import { useStaffSession } from "@/components/app/useStaffSession";
 import styles from "@/components/app/framed-sheet.module.css";
 import {
@@ -94,7 +96,7 @@ export default function AppOverviewPage() {
       </div>
 
       {loading ? (
-        <div className={styles.empty} role="status">Loading session…</div>
+        <CardListSkeleton count={3} />
       ) : (
         <>
           <div className={styles.splitGrid}>
@@ -136,9 +138,11 @@ export default function AppOverviewPage() {
                     </tbody>
                   </table>
                 </div>
+              ) : vehicleBoard === null ? (
+                <TableSkeleton rows={3} cols={6} />
               ) : (
                 <div className={styles.empty} role="status">
-                  {vehicleBoard === null ? "Loading vehicle bay…" : "No vehicles or prices configured yet."}
+                  No vehicles or prices configured yet.
                 </div>
               )}
             </section>
@@ -214,7 +218,8 @@ export default function AppOverviewPage() {
             </aside>
           </div>
 
-          <section className={styles.kpiStrip} aria-label="Current fleet and trip totals">
+          <FadeIn>
+            <section className={styles.kpiStrip} aria-label="Current fleet and trip totals">
             <div className={styles.kpiCell}>
               <div className={styles.kpiLabel}>Trips in view</div>
               <div className={styles.kpiValue}>{tripTotal}</div>
@@ -232,9 +237,11 @@ export default function AppOverviewPage() {
               </div>
               <div className={styles.kpiCaption}>Active driver-vehicle pairs</div>
             </div>
-          </section>
+            </section>
+          </FadeIn>
 
-          <section className={styles.card} aria-labelledby="recent-trips-title">
+          <FadeIn delay={0.05}>
+            <section className={styles.card} aria-labelledby="recent-trips-title">
             <div className={styles.cardTitle}>
               <h2 id="recent-trips-title">Recent trips</h2>
               <Link href="/app/dispatch" className={styles.btnSecondary}>
@@ -271,7 +278,8 @@ export default function AppOverviewPage() {
                 </table>
               </div>
             )}
-          </section>
+            </section>
+          </FadeIn>
         </>
       )}
     </AppShell>

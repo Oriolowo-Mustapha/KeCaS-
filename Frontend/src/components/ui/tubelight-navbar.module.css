@@ -1,19 +1,16 @@
 .wrapper {
   position: fixed;
-  bottom: 0;
+  top: 0;
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
-  margin-bottom: 1rem;
+  padding-top: 0.75rem;
   pointer-events: none;
-  max-width: calc(100vw - 1.5rem);
+  max-width: calc(100vw - 1rem);
 }
 
 @media (min-width: 640px) {
   .wrapper {
-    bottom: auto;
-    top: 0;
-    margin-bottom: 0;
     padding-top: 0.85rem;
   }
 }
@@ -22,39 +19,48 @@
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.3rem;
+  gap: 0.15rem;
+  padding: 0.25rem 0.35rem;
   border-radius: 9999px;
-  background: rgba(248, 243, 232, 0.86);
+  background: rgba(248, 243, 232, 0.9);
   border: 1px solid rgba(23, 59, 45, 0.16);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow:
     0 10px 28px -8px rgba(16, 43, 33, 0.22),
     0 2px 6px rgba(16, 43, 33, 0.08);
+  max-width: calc(100vw - 1rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pill::-webkit-scrollbar {
+  display: none;
 }
 
 .brandSlot {
   display: inline-flex;
   align-items: center;
-  padding-inline: 0.65rem 0.5rem;
+  flex-shrink: 0;
+  padding-inline: 0.5rem 0.35rem;
 }
 
 .brandDivider {
   width: 1px;
-  height: 1.35rem;
+  height: 1.25rem;
   background: rgba(23, 59, 45, 0.18);
-  margin-inline: 0.15rem 0.25rem;
+  margin-inline: 0.1rem 0.15rem;
   flex-shrink: 0;
 }
 
 .brandLink {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
+  flex-shrink: 0;
   color: var(--color-forest);
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   text-decoration: none;
@@ -62,8 +68,11 @@
 }
 
 .brandLink svg {
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  flex-shrink: 0;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -82,13 +91,14 @@
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
+  flex-shrink: 0;
   cursor: pointer;
   font-size: 0.85rem;
   font-weight: 600;
   line-height: 1;
-  padding: 0.58rem 0.95rem;
+  padding: 0.5rem 0.58rem;
   border-radius: 9999px;
-  color: rgba(23, 59, 45, 0.82);
+  color: rgba(23, 59, 45, 0.85);
   text-decoration: none;
   white-space: nowrap;
   transition: color 180ms ease, background-color 180ms ease;
@@ -100,7 +110,7 @@
 
 .linkActive {
   color: var(--color-forest);
-  background: rgba(23, 59, 45, 0.06);
+  background: rgba(23, 59, 45, 0.08);
 }
 
 .labelDesktop {
@@ -111,9 +121,28 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  color: var(--color-forest);
+}
+
+.iconMobile svg {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  flex-shrink: 0;
 }
 
 @media (min-width: 768px) {
+  .pill {
+    gap: 0.25rem;
+    padding: 0.3rem;
+  }
+
+  .brandSlot {
+    padding-inline: 0.65rem 0.5rem;
+  }
+
   .link {
     padding: 0.6rem 1.15rem;
   }

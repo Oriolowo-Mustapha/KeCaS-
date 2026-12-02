@@ -3,6 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/app/AppShell";
 import { RouteSequence } from "@/components/RouteSequence";
+import { TabPanel } from "@/components/ui/MotionPrimitives";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useStaffSession } from "@/components/app/useStaffSession";
 import styles from "@/components/app/framed-sheet.module.css";
 import { staffCapabilities } from "@/lib/staff-access";
@@ -544,8 +546,12 @@ export default function FleetFaresPage() {
       </div>
 
       {loading ? (
-        <div className={styles.empty}>Loading…</div>
-      ) : tab === "vehicles" ? (
+        <div className={styles.card}>
+          <TableSkeleton rows={5} cols={5} />
+        </div>
+      ) : (
+        <TabPanel motionKey={tab}>
+        {tab === "vehicles" ? (
         <>
           {canManageVehicles ? (
             <div className={styles.card}>
@@ -1273,6 +1279,8 @@ export default function FleetFaresPage() {
             )}
           </div>
         </>
+      )}
+      </TabPanel>
       )}
     </AppShell>
   );

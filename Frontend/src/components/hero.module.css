@@ -1,7 +1,7 @@
 .header {
   position: relative;
   padding-inline: var(--page-gutter);
-  padding-top: 1.5rem;
+  padding-top: 4.75rem;
   color: var(--color-forest);
   background: var(--color-sand);
 }

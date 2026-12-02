@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
 import { SplitFlapText } from "@/components/SplitFlapText";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuthSession } from "@/components/useAuthSession";
 import { getVehicleBoard, type VehicleBoardClassItem } from "@/lib/app-api";
 import { isStaffRole } from "@/lib/auth-validation";
@@ -169,10 +171,11 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
           </div>
 
           <div className={styles.rows}>
-            {cards.map((card) => {
+            <AnimatePresence mode="popLayout">
+            {cards.map((card, idx) => {
               const availabilityText =
                 boardItems === null
-                  ? "Checking live park bay…"
+                  ? null
                   : card.loadingCount > 0
                     ? `${card.loadingCount} loading (${card.openSeats} seat${card.openSeats === 1 ? "" : "s"} left)`
                     : card.queueCount > 0
@@ -180,14 +183,24 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
                       : "No vehicles active yet";
 
               return (
-                <article className={styles.routeRow} key={card.category}>
+                <motion.article
+                  className={styles.routeRow}
+                  key={card.category}
+                  layout
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  whileHover={{ y: -2 }}
+                  transition={{ duration: 0.25, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                >
                   <div className={styles.routeRowHead}>
                     <div className={styles.routeIdentity}>
                       <span className={styles.routeCode}>{card.category}</span>
                       <div>
                         <h3 className={styles.routeName}>{card.label}</h3>
-                        <span className={styles.vehicleClass}>
-                          {card.seatingNote} · {availabilityText}
+                        <span className={styles.vehicleClass} style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                          {card.seatingNote} ·{" "}
+                          {availabilityText ?? <Skeleton width="7.5rem" height="0.78rem" />}
                         </span>
                       </div>
                     </div>
@@ -217,9 +230,10 @@ export function Hero({ fares = [] }: { fares?: FareItem[] }) {
                       </svg>
                     </Link>
                   </div>
-                </article>
+                </motion.article>
               );
             })}
+            </AnimatePresence>
           </div>
 
           <div className={styles.boardFoot}>

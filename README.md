@@ -41,16 +41,16 @@ Copy `Backend/.env.example` to `Backend/.env` and fill in:
 | `SEED_USERS_PASSWORD` | Password for the seeded test accounts |
 | `Security__Licence_Key` | 32-byte base64 AES-256 key for licence encryption |
 | `Security__Reset_Key` | Dedicated password reset signing secret of at least 32 characters for production email |
-| `Brevo__ApiKey` | Brevo transactional email API key |
-| `Brevo__SenderEmail` | Email address of a sender verified in Brevo |
-| `Brevo__SenderName` | Optional sender display name. Defaults to KeCaS |
-| `Brevo__FrontendUrl` | HTTPS frontend origin used in email links, such as `https://ke-ca-s.vercel.app` |
+| `Resend__ApiKey` | Resend API key with sending access |
+| `Resend__SenderEmail` | From address on a domain verified in Resend |
+| `Resend__SenderName` | Optional sender display name. Defaults to KeCaS |
+| `Resend__FrontendUrl` | HTTPS frontend origin used in email links, such as `https://ke-ca-s.vercel.app` |
 | `FeatureFlags__*` | Enable/disable optional modules (notices, booking, payments, feedback) |
 
 Never commit `.env` — it is git-ignored. Real environment variables override
 `.env` values.
 
-Set the Brevo variables and password reset secret on the backend to enable driver invitations and password reset emails. When staff register a driver with a new email address, KeCaS sends the sign-in address and a one-time password setup link. Drivers can request another link from the sign-in page.
+Set the Resend variables and password reset secret on the backend to enable driver invitations and password reset emails. When staff register a driver with a new email address, KeCaS sends the sign-in address and a one-time password setup link. Drivers can request another link from the sign-in page.
 
 ### 3. Seed the database
 
