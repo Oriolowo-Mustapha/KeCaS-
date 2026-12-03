@@ -15,7 +15,8 @@ internal sealed class ResetPasswordCommandValidator : AbstractValidator<ResetPas
     public ResetPasswordCommandValidator()
     {
         RuleFor(c => c.Token)
-            .NotEmpty();
+            .NotEmpty()
+            .MaximumLength(512);
 
         RuleFor(c => c.NewPassword)
             .NotEmpty()

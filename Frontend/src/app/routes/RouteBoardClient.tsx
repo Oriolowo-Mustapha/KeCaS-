@@ -75,6 +75,7 @@ export function RouteBoardClient({
       return;
     }
 
+    if (!("bookingId" in res.data)) return;
     setAssignedRide(res.data);
     getRouteQueueStatus().then((q) => {
       if (q.ok) setQueueItems(q.data);
@@ -172,7 +173,6 @@ export function RouteBoardClient({
               <div className={styles.routeRow} role="status" style={{ marginBottom: "1rem" }}>
                 <div className={styles.routeRowHead}>
                   <div>
-                    <span className={styles.routeCode}>{assignedRide.rideCode}</span>{" "}
                     <strong>
                       {assignedRide.vehicleCode} ({assignedRide.vehiclePlate})
                     </strong>

@@ -40,6 +40,7 @@ internal sealed class GetVehicleBoardQueryHandler(
     ITripRepository tripRepository,
     IVehicleRepository vehicleRepository,
     IDriverRepository driverRepository,
+    IShiftRepository shiftRepository,
     IBookingRepository bookingRepository,
     IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetVehicleBoardQuery, IReadOnlyList<VehicleBoardClassItem>>
@@ -74,7 +75,11 @@ internal sealed class GetVehicleBoardQueryHandler(
 
         var activeTrips = await tripRepository.ListActiveTripsAsync(nowUtc, cancellationToken);
         var allVehicles = await vehicleRepository.ListAllAsync(cancellationToken);
-        var allDrivers = await driverRepository.ListAsync(1, 200, cancellationToken: cancellationToken);
+        var shifts = await shiftRepository.ListOpenAsync(cancellationToken);
+        var drivers = await driverRepository.ListByIdsAsync(shifts.Select(s => s.DriverId).Distinct().ToList(), cancellationToken);
+        var eligibleDrivers = drivers.Where(d => d.CanCheckIn(today)).Select(d => d.Id).ToHashSet();
+        var readyPairs = shifts.Where(s => eligibleDrivers.Contains(s.DriverId))
+            .Select(s => (s.DriverId, s.VehicleId)).ToHashSet();
 
         var loadingTrips = activeTrips
             .Where(t => t.Status == TripStatus.Scheduled && t.StartsAt > nowUtc && t.StartsAt <= nowUtc.AddMinutes(10))
@@ -92,8 +97,6 @@ internal sealed class GetVehicleBoardQueryHandler(
             .Select(t => t.DriverId!.Value)
             .ToHashSet();
 
-        var freeDriversCount = allDrivers.Count(d => d.CanCheckIn(today) && !busyDriverIds.Contains(d.Id));
-
         var result = new List<VehicleBoardClassItem>(Classes.Length);
         foreach (var (category, routeCategory, label, standardCapacity) in Classes)
         {
@@ -105,7 +108,9 @@ internal sealed class GetVehicleBoardQueryHandler(
             {
                 if (!vehicleById.TryGetValue(trip.VehicleId!.Value, out var vehicle)
                     || vehicle.Status != VehicleStatus.Active
-                    || vehicle.Category != category)
+                    || vehicle.Category != category
+                    || (trip.BookingDispatchKey != null &&
+                        (trip.DriverId is not { } driverId || !readyPairs.Contains((driverId, vehicle.Id)))))
                 {
                     continue;
                 }
@@ -117,6 +122,8 @@ internal sealed class GetVehicleBoardQueryHandler(
                     fullVehicles++;
                     continue;
                 }
+
+                if (trip.StartsAt < nowUtc.Add(Trip.BookingPaymentHold)) continue;
 
                 loadingVehicles.Add(new LoadingVehicleItem(
                     trip.Id,
@@ -136,10 +143,10 @@ internal sealed class GetVehicleBoardQueryHandler(
                 .ThenByDescending(v => v.SeatsTaken)
                 .ToList();
 
-            var freeVehiclesForCategory = allVehicles.Count(v =>
-                v.Status == VehicleStatus.Active
-                && v.Category == category
-                && !busyVehicleIds.Contains(v.Id));
+            var freeVehiclesForCategory = readyPairs.Count(pair =>
+                !busyVehicleIds.Contains(pair.VehicleId) && !busyDriverIds.Contains(pair.DriverId) &&
+                vehicleById.TryGetValue(pair.VehicleId, out var availableVehicle) &&
+                availableVehicle.Status == VehicleStatus.Active && availableVehicle.Category == category);
 
             var enRouteVehicles = activeTrips
                 .Where(t => (t.Status == TripStatus.InProgress ||
@@ -155,7 +162,7 @@ internal sealed class GetVehicleBoardQueryHandler(
                 label,
                 standardCapacity,
                 flatFareKobo,
-                Math.Min(freeVehiclesForCategory, freeDriversCount),
+                freeVehiclesForCategory,
                 loadingVehicles,
                 locationFaresByCategory.GetValueOrDefault(routeCategory, []),
                 fullVehicles,

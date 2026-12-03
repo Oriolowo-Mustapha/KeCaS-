@@ -27,6 +27,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly IAuditWriter _auditWriter = Substitute.For<IAuditWriter>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
+    private readonly IScheduledRideStore _scheduled = Substitute.For<IScheduledRideStore>();
 
     private AutoAssignBookingCommandHandler CreateHandler() => new(
         _tripRepository,
@@ -40,7 +41,8 @@ public sealed class AutoAssignBookingCommandHandlerTests
         _stopRepository,
         _dateTimeProvider,
         _auditWriter,
-        _unitOfWork);
+        _unitOfWork,
+        _scheduled);
 
     [Fact]
     public async Task Handle_AlmostFullLoadingTripOnSameRoute_PoolsIntoMostFilledVehicleFirst()
@@ -72,7 +74,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
             });
         _vehicleRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([emptyVehicle, almostFullVehicle]);
-        _tripRepository.TryLockLoadingAsync(almostFullTrip.Id, now, Arg.Any<CancellationToken>()).Returns(true);
+        _tripRepository.TryLockLoadingAsync(almostFullTrip.Id, now.Add(Trip.BookingPaymentHold), Arg.Any<CancellationToken>()).Returns(true);
         _bookingRepository.SumConfirmedPartySizeAsync(almostFullTrip.Id, Arg.Any<CancellationToken>()).Returns(2);
 
         var result = await CreateHandler().Handle(
@@ -115,7 +117,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
 
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
         _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([v1, v2]);
-        _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([d1, d2]);
+        _driverRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([d1, d2]);
         _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([shift2, shift1]);
         _tripRepository.GetLastTripEndByDriverIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, DateTime>());
@@ -129,6 +131,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
         Assert.Equal("KK-001", result.Value.VehicleCode);
         Assert.Equal("Tunde", result.Value.DriverFirstName);
         Assert.Equal(2, result.Value.SeatsRemaining);
+        Assert.Equal(now.AddMinutes(30), result.Value.EndsAtUtc);
         _tripRepository.Received(1).Add(Arg.Is<Trip>(t =>
             t.RouteId == route.Id
             && t.VehicleId == v1.Id
@@ -137,7 +140,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_NoOpenShifts_AssignsFreeActiveVehicleAndDriver()
+    public async Task Handle_NoOpenShifts_DoesNotAssignUncheckedInPair()
     {
         var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
         var route = Route.Create("SH-GATE-SEN", "Main Gate to Senate", RouteCategory.Shuttle).Value;
@@ -152,7 +155,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
         _vehicleRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([]);
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
         _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([shuttle]);
-        _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([driver]);
+        _driverRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([driver]);
         _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([]);
         _tripRepository.GetLastTripEndByDriverIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, DateTime>());
@@ -161,9 +164,8 @@ public sealed class AutoAssignBookingCommandHandlerTests
             new AutoAssignBookingCommand(Guid.NewGuid(), route.Code, 3),
             CancellationToken.None);
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal("SH-001", result.Value.VehicleCode);
-        Assert.Equal(5, result.Value.SeatsRemaining);
+        Assert.True(result.IsFailure);
+        Assert.Equal(BookingErrors.NoAvailableRide, result.Error);
     }
 
     [Fact]
@@ -184,12 +186,12 @@ public sealed class AutoAssignBookingCommandHandlerTests
             .Returns(new Dictionary<Guid, int> { [fullTrip.Id] = 4 });
         _vehicleRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([vehicle]);
-        _tripRepository.TryLockLoadingAsync(fullTrip.Id, now, Arg.Any<CancellationToken>()).Returns(true);
+        _tripRepository.TryLockLoadingAsync(fullTrip.Id, now.Add(Trip.BookingPaymentHold), Arg.Any<CancellationToken>()).Returns(true);
         _bookingRepository.SumConfirmedPartySizeAsync(fullTrip.Id, Arg.Any<CancellationToken>()).Returns(4);
 
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([fullTrip]);
         _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([vehicle]);
-        _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([driver]);
+        _driverRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([driver]);
 
         var result = await CreateHandler().Handle(
             new AutoAssignBookingCommand(Guid.NewGuid(), route.Code, 1),
@@ -213,8 +215,8 @@ public sealed class AutoAssignBookingCommandHandlerTests
         _fareRepository.FindPublishedForCategoryAsync(RouteCategory.Cab, null, Arg.Any<CancellationToken>()).Returns(cabFare);
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
         _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([cab]);
-        _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([driver]);
-        _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([]);
+        _driverRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([driver]);
+        _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([Shift.CheckIn(driver, cab, now).Value]);
         _tripRepository.GetLastTripEndByDriverIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, DateTime>());
 
@@ -242,7 +244,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([trip1, trip2]);
         _tripRepository.GetByIdAsync(trip2.Id, Arg.Any<CancellationToken>()).Returns(trip2);
         _vehicleRepository.GetByIdAsync(v2.Id, Arg.Any<CancellationToken>()).Returns(v2);
-        _tripRepository.TryLockLoadingAsync(trip2.Id, now, Arg.Any<CancellationToken>()).Returns(true);
+        _tripRepository.TryLockLoadingAsync(trip2.Id, now.Add(Trip.BookingPaymentHold), Arg.Any<CancellationToken>()).Returns(true);
         _bookingRepository.SumConfirmedPartySizeAsync(trip2.Id, Arg.Any<CancellationToken>()).Returns(1);
 
         var result = await CreateHandler().Handle(
@@ -256,28 +258,24 @@ public sealed class AutoAssignBookingCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ScheduledForUtc_OpensTimedTripWithBoardingDeadline()
+    public async Task Handle_ScheduledForUtc_QueuesWithoutReservingVehicleOrSeats()
     {
         var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
         var scheduledFor = now.AddMinutes(30);
-        var shuttle = Vehicle.Create("SH-001", "SH001FN", VehicleCategory.Shuttle, 8, Guid.NewGuid()).Value;
-        var driver = Driver.Create(null, Guid.NewGuid(), "LIC-SH1", DateOnly.FromDateTime(now.AddMonths(6))).Value;
-
         _dateTimeProvider.UtcNow.Returns(now);
-        _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
-        _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([shuttle]);
-        _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([driver]);
-        _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([]);
-        _tripRepository.GetLastTripEndByDriverIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
-            .Returns(new Dictionary<Guid, DateTime>());
 
         var result = await CreateHandler().Handle(
             new AutoAssignBookingCommand(Guid.NewGuid(), null, 3, VehicleCategory.Shuttle, ScheduledForUtc: scheduledFor),
             CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(scheduledFor, result.Value.StartsAtUtc);
-        Assert.Equal(scheduledFor, result.Value.BoardingDeadlineUtc);
+        var pending = Assert.IsType<ScheduledRideItem>(result.Value.ScheduledRequest);
+        Assert.Equal(scheduledFor, pending.PickupUtc);
+        Assert.Equal(scheduledFor.AddMinutes(15), pending.ExpiresAtUtc);
+        Assert.Equal("PENDING", pending.Status);
+        _tripRepository.DidNotReceive().Add(Arg.Any<Trip>());
+        _bookingRepository.DidNotReceive().Add(Arg.Any<Booking>());
+        await _vehicleRepository.DidNotReceive().ListAllAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -298,8 +296,8 @@ public sealed class AutoAssignBookingCommandHandlerTests
             .Returns(normalFare);
         _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
         _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([keke]);
-        _driverRepository.ListAsync(1, 200, null, Arg.Any<CancellationToken>()).Returns([driver]);
-        _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([]);
+        _driverRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([driver]);
+        _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([Shift.CheckIn(driver, keke, now).Value]);
         _tripRepository.GetLastTripEndByDriverIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, DateTime>());
 
@@ -314,7 +312,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_FillingLastSeatOnBoardNowTrip_AutoStartsTripToInProgress()
+    public async Task Handle_FillingLastSeatWithUnpaidHold_LeavesTripLoading()
     {
         var now = new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc);
         var keke = Vehicle.Create("KK-099", "OGN999AA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
@@ -328,7 +326,7 @@ public sealed class AutoAssignBookingCommandHandlerTests
             .Returns(new Dictionary<Guid, int> { [trip.Id] = 2 });
         _vehicleRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([keke]);
-        _tripRepository.TryLockLoadingAsync(trip.Id, now, Arg.Any<CancellationToken>()).Returns(true);
+        _tripRepository.TryLockLoadingAsync(trip.Id, now.Add(Trip.BookingPaymentHold), Arg.Any<CancellationToken>()).Returns(true);
         _bookingRepository.SumConfirmedPartySizeAsync(trip.Id, Arg.Any<CancellationToken>()).Returns(2);
         _driverRepository.GetByIdAsync(driver.Id, Arg.Any<CancellationToken>()).Returns(driver);
 
@@ -338,7 +336,48 @@ public sealed class AutoAssignBookingCommandHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value.SeatsRemaining);
-        Assert.Equal(TripStatus.InProgress, trip.Status);
+        Assert.Equal(TripStatus.Scheduled, trip.Status);
+        Assert.Equal(now.AddMinutes(35), trip.EndsAt);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(14, true)]
+    [InlineData(15, false)]
+    public async Task DispatchScheduledRide_AssignsOnlyWithinGracePeriod(int minutesAfterPickup, bool assign)
+    {
+        var pickup = new DateTime(2026, 12, 3, 14, 0, 0, DateTimeKind.Utc);
+        var now = pickup.AddMinutes(minutesAfterPickup);
+        var passengerId = Guid.NewGuid();
+        var pending = new ScheduledRide(new AutoAssignBookingCommand(passengerId, null, 1, VehicleCategory.Keke),
+            VehicleCategory.Keke, pickup, pickup.AddHours(-1));
+        var vehicle = Vehicle.Create("KK-001", "OGN101AA", VehicleCategory.Keke, 4, Guid.NewGuid()).Value;
+        var driver = Driver.Create(null, Guid.NewGuid(), "LIC-KK1", DateOnly.FromDateTime(DateTime.UtcNow.AddYears(1))).Value;
+        _dateTimeProvider.UtcNow.Returns(now);
+        _scheduled.GetAsync(pending.Id, Arg.Any<CancellationToken>()).Returns(pending);
+        _tripRepository.ListActiveTripsAsync(now, Arg.Any<CancellationToken>()).Returns([]);
+        _vehicleRepository.ListAllAsync(Arg.Any<CancellationToken>()).Returns([vehicle]);
+        _driverRepository.ListByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([driver]);
+        _shiftRepository.ListOpenAsync(Arg.Any<CancellationToken>()).Returns([Shift.CheckIn(driver, vehicle, pickup.AddHours(-1)).Value]);
+        _tripRepository.GetLastTripEndByDriverIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, DateTime>());
+
+        var result = await CreateHandler().Handle(pending.ToDispatchCommand(), CancellationToken.None);
+
+        Assert.Equal(assign, result.IsSuccess);
+        if (!assign)
+        {
+            _bookingRepository.DidNotReceive().Add(Arg.Any<Booking>());
+            Assert.Null(pending.BookingId);
+            return;
+        }
+        Assert.Equal(result.Value.BookingId, pending.BookingId);
+        Assert.Equal(now.AddMinutes(30), result.Value.EndsAtUtc);
+        _bookingRepository.Received(1).Add(Arg.Is<Booking>(b => b.CreatedAtUtc == now));
+        var retry = await CreateHandler().Handle(pending.ToDispatchCommand(), CancellationToken.None);
+        Assert.True(retry.IsFailure);
+        _bookingRepository.Received(1).Add(Arg.Any<Booking>());
     }
 
     [Fact]
@@ -355,5 +394,34 @@ public sealed class AutoAssignBookingCommandHandlerTests
 
         var secondAttempt = booking.ExpireUnpaid("Again");
         Assert.True(secondAttempt.IsFailure);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DispatchWindow_FullAndPartiallyPaidTripsReleaseAtSameThirtyMinuteDeadline(bool allSeatsPaid)
+    {
+        var firstHold = DateTime.UtcNow;
+        var trip = Trip.OpenFromBooking(null, Guid.NewGuid(), Guid.NewGuid(), firstHold.AddMinutes(10),
+            firstHold.AddMinutes(30), () => "TRP-WINDOW").Value;
+
+        Assert.Equal(allSeatsPaid, trip.AdvanceBookingWindow(firstHold.AddMinutes(4), true, allSeatsPaid));
+        Assert.Equal(!allSeatsPaid, trip.AdvanceBookingWindow(firstHold.AddMinutes(10), true, allSeatsPaid));
+        Assert.Equal(TripStatus.InProgress, trip.Status);
+        Assert.False(trip.AdvanceBookingWindow(firstHold.AddMinutes(29), true, allSeatsPaid));
+        Assert.True(trip.AdvanceBookingWindow(firstHold.AddMinutes(30), true, allSeatsPaid));
+        Assert.Equal(TripStatus.Completed, trip.Status);
+        Assert.Equal(firstHold.AddMinutes(30), trip.EndsAt);
+    }
+
+    [Fact]
+    public void DispatchWindow_NoPaidRidersFreesTripAtBoardingCutoff()
+    {
+        var now = DateTime.UtcNow;
+        var trip = Trip.OpenFromBooking(null, Guid.NewGuid(), Guid.NewGuid(), now.AddMinutes(10),
+            now.AddMinutes(30), () => "TRP-EMPTY").Value;
+        Assert.False(trip.AdvanceBookingWindow(now.AddMinutes(9), false));
+        Assert.True(trip.AdvanceBookingWindow(now.AddMinutes(10), false));
+        Assert.Equal(TripStatus.Cancelled, trip.Status);
     }
 }

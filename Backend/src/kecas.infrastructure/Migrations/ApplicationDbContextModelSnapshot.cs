@@ -22,6 +22,76 @@ namespace kecas.infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("kecas.application.bookings.AutoAssignBooking.ScheduledRide", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BookingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("booking_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("DestinationLocation")
+                        .HasColumnType("text")
+                        .HasColumnName("destination_location");
+
+                    b.Property<Guid?>("DropoffStopId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dropoff_stop_id");
+
+                    b.Property<bool>("Expired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("expired");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<int>("PartySize")
+                        .HasColumnType("integer")
+                        .HasColumnName("party_size");
+
+                    b.Property<Guid>("PassengerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("passenger_id");
+
+                    b.Property<Guid?>("PickupStopId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pickup_stop_id");
+
+                    b.Property<DateTime>("PickupUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pickup_utc");
+
+                    b.Property<string>("RouteCode")
+                        .HasColumnType("text")
+                        .HasColumnName("route_code");
+
+                    b.Property<int>("VehicleCategory")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_category");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scheduled_rides");
+
+                    b.HasIndex("BookingId")
+                        .HasDatabaseName("ix_scheduled_rides_booking_id");
+
+                    b.HasIndex("PassengerId", "PickupUtc")
+                        .HasDatabaseName("ix_scheduled_rides_passenger_id_pickup_utc");
+
+                    b.HasIndex("Expired", "BookingId", "PickupUtc", "CreatedAtUtc")
+                        .HasDatabaseName("ix_scheduled_rides_expired_booking_id_pickup_utc_created_at_utc");
+
+                    b.ToTable("scheduled_rides", (string)null);
+                });
+
             modelBuilder.Entity("kecas.domain.audit.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -842,6 +912,10 @@ namespace kecas.infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("reference");
 
+                    b.Property<bool>("RequiresReconciliation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_reconciliation");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(12)
@@ -885,6 +959,10 @@ namespace kecas.infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("BookingDispatchKey")
+                        .HasColumnType("text")
+                        .HasColumnName("booking_dispatch_key");
 
                     b.Property<string>("CancelReason")
                         .HasMaxLength(500)
@@ -1133,6 +1211,26 @@ namespace kecas.infrastructure.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("kecas.infrastructure.Repositories.UsedResetLink", b =>
+                {
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<DateTime>("UsedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at_utc");
+
+                    b.HasKey("Fingerprint")
+                        .HasName("pk_used_reset_links");
+
+                    b.HasIndex("UsedAtUtc")
+                        .HasDatabaseName("ix_used_reset_links_used_at_utc");
+
+                    b.ToTable("used_reset_links", (string)null);
+                });
+
             modelBuilder.Entity("role_permissions", b =>
                 {
                     b.Property<Guid>("PermissionsId")
@@ -1169,6 +1267,22 @@ namespace kecas.infrastructure.Migrations
                         .HasDatabaseName("ix_user_roles_user_id");
 
                     b.ToTable("user_roles", (string)null);
+                });
+
+            modelBuilder.Entity("kecas.application.bookings.AutoAssignBooking.ScheduledRide", b =>
+                {
+                    b.HasOne("kecas.domain.bookings.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_scheduled_rides_bookings_booking_id");
+
+                    b.HasOne("kecas.domain.users.User", null)
+                        .WithMany()
+                        .HasForeignKey("PassengerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_rides_users_passenger_id");
                 });
 
             modelBuilder.Entity("kecas.domain.audit.AuditEvent", b =>

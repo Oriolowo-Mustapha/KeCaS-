@@ -2,7 +2,9 @@ namespace kecas.application.bookings.VerifyRideCode;
 
 using System.Text.Json;
 using kecas.application.abstractions.data;
+using kecas.application.abstractions.clock;
 using kecas.domain.bookings;
+using kecas.domain.payments;
 
 internal sealed class VerifyRideCodeCommandHandler(
     IBookingRepository bookingRepository,
@@ -11,7 +13,9 @@ internal sealed class VerifyRideCodeCommandHandler(
     IDriverRepository driverRepository,
     IUserRepository userRepository,
     IAuditWriter auditWriter,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IPaymentRepository payments,
+    IDateTimeProvider clock)
     : ICommandHandler<VerifyRideCodeCommand, VerifyRideCodeResponse>
 {
     public static readonly Error WrongTrip = new(
@@ -25,6 +29,8 @@ internal sealed class VerifyRideCodeCommandHandler(
     public static readonly Error BoardingClosed = new(
         "Booking.BoardingClosed",
         "Boarding is closed for this trip.");
+    public static readonly Error BoardingRequiresPayment = new("Booking.BoardingRequiresPayment",
+        "Payment is required before this booking can board.");
 
     public async Task<Result<VerifyRideCodeResponse>> Handle(
         VerifyRideCodeCommand command,
@@ -92,6 +98,15 @@ internal sealed class VerifyRideCodeCommandHandler(
         if (command.TripId is { } expectedTripId && expectedTripId != Guid.Empty && booking.TripId != expectedTripId)
         {
             return Result.Failure<VerifyRideCodeResponse>(WrongTrip);
+        }
+
+        if (trip.BookingDispatchKey != null && booking.Status == BookingStatus.Confirmed)
+        {
+            if (!trip.IsLive || trip.EndsAt <= clock.UtcNow)
+                return Result.Failure<VerifyRideCodeResponse>(BoardingClosed);
+            if (!(await payments.ListForBookingsAsync([booking.Id], cancellationToken)).Any(p =>
+                    p.Status == PaymentStatus.Successful && !p.RequiresReconciliation))
+                return Result.Failure<VerifyRideCodeResponse>(BoardingRequiresPayment);
         }
 
         var boardedNow = false;

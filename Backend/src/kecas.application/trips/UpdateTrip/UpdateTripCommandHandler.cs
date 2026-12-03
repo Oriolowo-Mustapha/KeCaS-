@@ -2,6 +2,7 @@ namespace kecas.application.trips.UpdateTrip;
 
 using System.Text.Json;
 using kecas.application.abstractions.data;
+using kecas.application.bookings.AutoAssignBooking;
 using kecas.domain.fleet;
 using kecas.domain.trips;
 
@@ -11,10 +12,32 @@ internal sealed class UpdateTripCommandHandler(
     IVehicleRepository vehicleRepository,
     IDriverRepository driverRepository,
     IAuditWriter auditWriter,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IScheduledRideStore dispatch)
     : ICommandHandler<UpdateTripCommand>
 {
     public async Task<Result> Handle(UpdateTripCommand command, CancellationToken cancellationToken)
+    {
+        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var committed = false;
+        try
+        {
+            await dispatch.LockDispatchAsync(cancellationToken);
+            if (!await tripRepository.TryLockAsync(command.TripId, cancellationToken))
+                return Result.Failure(TripErrors.NotFound);
+            var result = await UpdateUnderLockAsync(command, cancellationToken);
+            if (result.IsFailure) return result;
+            await unitOfWork.CommitTransactionAsync(cancellationToken);
+            committed = true;
+            return result;
+        }
+        finally
+        {
+            if (!committed) await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
+    }
+
+    private async Task<Result> UpdateUnderLockAsync(UpdateTripCommand command, CancellationToken cancellationToken)
     {
         var trip = await tripRepository.GetByIdAsync(command.TripId, cancellationToken);
         if (trip is null)
@@ -29,7 +52,7 @@ internal sealed class UpdateTripCommandHandler(
             return Result.Failure(TripErrors.RowVersionConflict);
         }
 
-        if (trip.Status != TripStatus.Scheduled)
+        if (trip.Status != TripStatus.Scheduled || trip.BookingDispatchKey is not null)
         {
             return Result.Failure(TripErrors.NotEditable);
         }

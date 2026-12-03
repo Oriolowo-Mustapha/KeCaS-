@@ -455,6 +455,7 @@ export default function BookingsPaymentsPage() {
                         <td>{p.method}</td>
                         <td>
                           <span className={styles.badge}>{p.status}</span>
+                          {p.requiresReconciliation ? <span className={styles.badge}>Needs reconciliation</span> : null}
                         </td>
                         <td className={styles.mono}>{p.reference ?? "—"}</td>
                         <td className={styles.num}>{formatNaira(p.amountKobo)}</td>

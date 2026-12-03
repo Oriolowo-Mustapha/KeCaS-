@@ -131,7 +131,8 @@ internal sealed class TripRepository(ApplicationDbContext context) : ITripReposi
         return context.Trips
             .Where(t => t.Status == TripStatus.Scheduled || t.Status == TripStatus.InProgress)
             .Where(t => excludeTripId == null || t.Id != excludeTripId.Value)
-            .Where(t => t.StartsAt < endsAt && t.EndsAt > startsAt)
+            .Where(t => (t.BookingDispatchKey != null ? t.StartsAt.AddMinutes(-10) : t.StartsAt) < endsAt &&
+                t.EndsAt > startsAt)
             .Where(t =>
                 (driverId != null && t.DriverId == driverId.Value)
                 || (vehicleId != null && t.VehicleId == vehicleId.Value))

@@ -28,7 +28,8 @@ internal sealed class ListPaymentsQueryHandler(IPaymentRepository paymentReposit
                 p.Method,
                 p.Status.ToStorageValue(),
                 p.Reference,
-                p.RecordedAtUtc))
+                p.RecordedAtUtc,
+                p.RequiresReconciliation))
             .ToList();
 
         return Result.Success(new ListPaymentsResponse(items, page, pageSize, total));

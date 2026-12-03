@@ -33,7 +33,8 @@ internal sealed class ListMyPaymentsQueryHandler(
                 p.Method.ToStorageValue(),
                 p.Status.ToStorageValue(),
                 p.Reference,
-                p.RecordedAtUtc))
+                p.RecordedAtUtc,
+                p.RequiresReconciliation))
             .ToList();
 
         return Result.Success<IReadOnlyList<MyPaymentItem>>(items);

@@ -66,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<ITripRepository, TripRepository>();
         services.AddScoped<INoticeRepository, NoticeRepository>();
         services.AddScoped<IBookingRepository, BookingRepository>();
+        services.AddScoped<kecas.application.bookings.AutoAssignBooking.IScheduledRideStore, ScheduledRideStore>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IFeedbackRepository, FeedbackRepository>();
         services.AddScoped<IReportQueries, ReportQueries>();
@@ -73,6 +74,8 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
         services.AddSingleton<IPasswordResetTokenService, HmacPasswordResetTokenService>();
         services.AddScoped<IAccountEmailSender, BrevoAccountEmailSender>();
+        services.AddScoped<kecas.application.auth.ResetPassword.IResetLinkStore, ResetLinkStore>();
+        services.AddHostedService<ResetLinkCleanup>();
         services.AddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.AddSingleton<ITransitEventBus, InMemoryTransitEventBus>();
         services.AddHttpClient();

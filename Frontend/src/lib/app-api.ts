@@ -40,6 +40,7 @@ export interface BookingItem {
   tripStartsAtUtc?: string | null;
   boardingDeadlineUtc?: string | null;
   driverName?: string | null;
+  paymentHoldExpiresAtUtc?: string | null;
   tripIsLive?: boolean | null;
 }
 
@@ -274,6 +275,7 @@ export interface PaymentItem {
   status: string;
   reference: string | null;
   recordedAtUtc: string;
+  requiresReconciliation?: boolean;
 }
 
 export interface AuditEventItem {
@@ -362,6 +364,7 @@ export interface MyPaymentItem {
   status: string;
   reference: string | null;
   recordedAtUtc: string;
+  requiresReconciliation?: boolean;
 }
 
 export interface BachsCheckoutResponse {
@@ -430,6 +433,14 @@ export const forgotPassword = (email: string) =>
     skipCsrf: true,
   });
 
+export const checkResetLink = (token: string, signal: AbortSignal) =>
+  apiFetch<{ status: "valid" | "used" | "invalid" }>("/api/v1/auth/reset-password/check", {
+    method: "POST",
+    body: { token },
+    skipCsrf: true,
+    signal,
+  });
+
 export const resetPassword = (token: string, newPassword: string) =>
   apiFetch<void>("/api/v1/auth/reset-password", {
     method: "POST",
@@ -494,10 +505,22 @@ export const autoAssignBooking = (body: {
   scheduledForUtc?: string | null;
   destinationLocation?: string | null;
 }) =>
-  apiFetch<AutoAssignBookingResponse>("/api/v1/bookings/assign", {
+  apiFetch<AutoAssignBookingResponse | ScheduledRideItem>("/api/v1/bookings/assign", {
     method: "POST",
     body,
   });
+
+export interface ScheduledRideItem {
+  id: string;
+  vehicleCategory: string;
+  partySize: number;
+  destinationLocation: string | null;
+  pickupUtc: string;
+  expiresAtUtc: string;
+  status: "PENDING" | "EXPIRED" | "ASSIGNED";
+}
+
+export const listScheduledRides = () => apiFetch<ScheduledRideItem[]>("/api/v1/bookings/scheduled/mine");
 
 export const listMyBookings = (page = 1, pageSize = 20, status?: string) =>
   apiFetch<Paged<BookingItem>>(

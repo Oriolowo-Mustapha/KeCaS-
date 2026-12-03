@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { resetPassword } from "@/lib/app-api";
+import { checkResetLink, resetPassword } from "@/lib/app-api";
 import { evaluatePassword, takePasswordResetToken } from "@/lib/auth-validation";
 import styles from "../signin/signin.module.css";
 import signupStyles from "../signup/signup.module.css";
@@ -31,6 +31,8 @@ export function ResetPasswordForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [linkState, setLinkState] = useState<"valid" | "used" | "invalid" | "unavailable">();
+  const [checkAttempt, setCheckAttempt] = useState(0);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -41,13 +43,22 @@ export function ResetPasswordForm() {
     queueMicrotask(() => setToken((current) => current ?? incomingToken));
   }, []);
 
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    checkResetLink(token, controller.signal).then((res) => {
+      if (!controller.signal.aborted) setLinkState(res.ok ? res.data.status : "unavailable");
+    });
+    return () => controller.abort();
+  }, [token, checkAttempt]);
+
   const checks = evaluatePassword(newPassword);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!token) return;
+    if (!token || linkState !== "valid") return;
     if (!checks.valid) {
       setError("Choose a password that meets all requirements below.");
       return;
@@ -62,6 +73,10 @@ export function ResetPasswordForm() {
     setBusy(false);
 
     if (!res.ok) {
+      if (res.code === "Auth.ResetTokenUsed" || res.code === "Auth.ResetTokenInvalid") {
+        setLinkState(res.code === "Auth.ResetTokenUsed" ? "used" : "invalid");
+        return;
+      }
       setError(res.message);
       return;
     }
@@ -91,6 +106,27 @@ export function ResetPasswordForm() {
 
   if (!token) {
     return <p className={styles.error} role="alert">Open the password reset link from your email to continue.</p>;
+  }
+
+  if (linkState === undefined) {
+    return <p className={styles.body} role="status">Checking your reset link…</p>;
+  }
+
+  if (linkState !== "valid") {
+    const message = linkState === "used" ? "This reset link has already been used."
+      : linkState === "invalid" ? "This reset link is invalid or has expired." : "Could not check your reset link right now.";
+    return (
+      <div className={styles.form}>
+        <p className={styles.error} role="alert">{message}</p>
+        {linkState === "unavailable" ? (
+          <button type="button" className={styles.submit} onClick={() => {
+            setLinkState(undefined);
+            setCheckAttempt((current) => current + 1);
+          }}>Try again</button>
+        ) : null}
+        <Link href="/forgot-password" className={styles.forgotLink}>Request a new link</Link>
+      </div>
+    );
   }
 
   return (

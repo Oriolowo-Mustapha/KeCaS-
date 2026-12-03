@@ -10,4 +10,5 @@ public sealed record MyPaymentItem(
     string Method,
     string Status,
     string? Reference,
-    DateTime RecordedAtUtc);
+    DateTime RecordedAtUtc,
+    bool RequiresReconciliation = false);

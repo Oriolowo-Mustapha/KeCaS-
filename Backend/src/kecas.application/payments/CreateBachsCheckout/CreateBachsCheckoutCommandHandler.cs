@@ -58,6 +58,16 @@ internal sealed class CreateBachsCheckoutCommandHandler(
             return Result.Failure<CreateBachsCheckoutResponse>(TripErrors.NotFound);
         }
 
+        if (trip.BookingDispatchKey != null &&
+            (booking.Status != BookingStatus.Confirmed || trip.Status != TripStatus.Scheduled ||
+             dateTimeProvider.UtcNow >= booking.CreatedAtUtc.Add(Trip.BookingPaymentHold) ||
+             dateTimeProvider.UtcNow >= trip.StartsAt ||
+             (await paymentRepository.ListForBookingsAsync([booking.Id], cancellationToken))
+                 .Any(p => p.Status == PaymentStatus.Successful)))
+        {
+            return Result.Failure<CreateBachsCheckoutResponse>(BookingNotPayable);
+        }
+
         int? unitFareKobo = trip.FareKobo;
         kecas.domain.fleet.Vehicle? vehicle = null;
         if (trip.VehicleId is { } vid)

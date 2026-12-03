@@ -2,6 +2,7 @@ namespace kecas.application.trips.CreateTrip;
 
 using System.Text.Json;
 using kecas.application.abstractions.data;
+using kecas.application.bookings.AutoAssignBooking;
 using kecas.domain.fares;
 using kecas.domain.fleet;
 using kecas.domain.network;
@@ -14,10 +15,30 @@ internal sealed class CreateTripCommandHandler(
     IDriverRepository driverRepository,
     IFareRepository fareRepository,
     IAuditWriter auditWriter,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IScheduledRideStore dispatch)
     : ICommandHandler<CreateTripCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateTripCommand command, CancellationToken cancellationToken)
+    {
+        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var committed = false;
+        try
+        {
+            await dispatch.LockDispatchAsync(cancellationToken);
+            var result = await CreateUnderLockAsync(command, cancellationToken);
+            if (result.IsFailure) return result;
+            await unitOfWork.CommitTransactionAsync(cancellationToken);
+            committed = true;
+            return result;
+        }
+        finally
+        {
+            if (!committed) await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
+    }
+
+    private async Task<Result<Guid>> CreateUnderLockAsync(CreateTripCommand command, CancellationToken cancellationToken)
     {
         // §7.3 step 1: if a route is specified, it must exist and be ACTIVE.
         Route? route = null;

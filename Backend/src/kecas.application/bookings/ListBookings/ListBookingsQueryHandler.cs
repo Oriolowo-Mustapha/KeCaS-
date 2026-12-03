@@ -3,6 +3,7 @@ namespace kecas.application.bookings.ListBookings;
 using kecas.domain.bookings;
 using kecas.domain.fares;
 using kecas.domain.fleet;
+using kecas.domain.trips;
 
 internal sealed class ListBookingsQueryHandler(
     IBookingRepository bookingRepository,
@@ -104,7 +105,8 @@ internal sealed class ListBookingsQueryHandler(
                     trip?.StartsAt,
                     b.BoardingDeadlineUtc ?? trip?.StartsAt,
                     trip?.DriverId is { } driverId ? driverNames.GetValueOrDefault(driverId) : null,
-                    trip?.IsLive);
+                    trip?.IsLive,
+                    trip?.BookingDispatchKey is not null ? b.CreatedAtUtc.Add(Trip.BookingPaymentHold) : null);
             })
             .ToList();
 

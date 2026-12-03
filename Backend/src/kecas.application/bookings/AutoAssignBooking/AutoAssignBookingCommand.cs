@@ -15,7 +15,8 @@ public sealed record AutoAssignBookingCommand(
     Guid? DropoffStopId = null,
     Guid? PreferredTripId = null,
     DateTime? ScheduledForUtc = null,
-    string? DestinationLocation = null) : ICommand<AutoAssignBookingResult>;
+    string? DestinationLocation = null,
+    Guid? DispatchRequestId = null) : ICommand<AutoAssignBookingResult>;
 
 public sealed record AutoAssignBookingResult(
     Guid BookingId,
@@ -38,4 +39,10 @@ public sealed record AutoAssignBookingResult(
     string AssignmentMode,
     DateTime? BoardingDeadlineUtc = null,
     string? DriverFirstName = null,
-    string? DriverName = null);
+    string? DriverName = null,
+    ScheduledRideItem? ScheduledRequest = null)
+{
+    public static AutoAssignBookingResult Pending(ScheduledRideItem request) => new(
+        Guid.Empty, "", "", request.Status, Guid.Empty, "", "", "", "", "", request.VehicleCategory,
+        0, 0, request.PickupUtc, request.ExpiresAtUtc, null, null, "SCHEDULED_REQUEST", ScheduledRequest: request);
+}

@@ -11,6 +11,9 @@ using kecas.domain.abstractions;
 public sealed class Trip : Entity
 {
     public const int BookingRoundTripMinutes = 30;
+    public static readonly TimeSpan BookingPaymentHold = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan BookingLoadingWindow = TimeSpan.FromMinutes(10);
+    public string? BookingDispatchKey { get; private set; }
 
     private Trip(
         Guid id,
@@ -146,7 +149,8 @@ public sealed class Trip : Entity
         DateTime startsAtUtc,
         DateTime endsAtUtc,
         Func<string> codeFactory,
-        int? fareKobo = null)
+        int? fareKobo = null,
+        string? bookingDispatchKey = null)
     {
         if (endsAtUtc <= startsAtUtc)
         {
@@ -168,7 +172,7 @@ public sealed class Trip : Entity
             TripStatus.Scheduled,
             startsAtUtc,
             endsAtUtc,
-            fareKobo);
+            fareKobo) { BookingDispatchKey = bookingDispatchKey };
     }
 
     /// <summary>
@@ -204,9 +208,10 @@ public sealed class Trip : Entity
         return Result.Success();
     }
 
-    public bool AdvanceBookingWindow(DateTime nowUtc, bool hasRiders)
+    public bool AdvanceBookingWindow(DateTime nowUtc, bool hasRiders, bool allSeatsPaid = false)
     {
-        if (Source != TripSource.Booking || !IsLive || nowUtc < StartsAt)
+        if (Source != TripSource.Booking || !IsLive ||
+            nowUtc < StartsAt && !(Status == TripStatus.Scheduled && hasRiders && allSeatsPaid))
         {
             return false;
         }

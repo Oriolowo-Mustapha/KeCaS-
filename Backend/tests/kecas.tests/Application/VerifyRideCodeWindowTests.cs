@@ -6,6 +6,8 @@ using kecas.domain.fleet;
 using kecas.domain.network;
 using kecas.domain.trips;
 using kecas.domain.users;
+using kecas.domain.payments;
+using kecas.application.abstractions.clock;
 using NSubstitute;
 
 namespace kecas.tests.Application;
@@ -35,7 +37,8 @@ public sealed class VerifyRideCodeWindowTests
         bookings.GetByRideCodeAsync("RIDE-001", Arg.Any<CancellationToken>()).Returns(booking);
         trips.GetByIdAsync(trip.Id, Arg.Any<CancellationToken>()).Returns(trip);
         var handler = new VerifyRideCodeCommandHandler(bookings, trips, Substitute.For<IRouteRepository>(),
-            Substitute.For<IDriverRepository>(), Substitute.For<IUserRepository>(), Substitute.For<IAuditWriter>(), work);
+            Substitute.For<IDriverRepository>(), Substitute.For<IUserRepository>(), Substitute.For<IAuditWriter>(), work,
+            Substitute.For<IPaymentRepository>(), Substitute.For<IDateTimeProvider>());
         var command = new VerifyRideCodeCommand(actor, ["bookings:manage"], "KECAS|BKG-001|RIDE-001", trip.Id, true);
 
         var result = await handler.Handle(command, CancellationToken.None);

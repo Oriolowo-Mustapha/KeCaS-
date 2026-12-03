@@ -66,13 +66,13 @@ public static class BookingEndpoints
 
             if (result.IsSuccess)
             {
+                if (result.Value.ScheduledRequest is { } pending)
+                {
+                    return Results.Accepted("/api/v1/bookings/scheduled/mine", pending);
+                }
                 if (result.Value.AssignmentMode == "FIFO_NEXT_DRIVER")
                 {
                     eventBus.Publish(new TransitEvent("trips", "trip.created", result.Value.TripId.ToString(), DateTime.UtcNow));
-                }
-                if (result.Value.SeatsRemaining == 0)
-                {
-                    eventBus.Publish(new TransitEvent("trips", "trip.started", result.Value.TripId.ToString(), DateTime.UtcNow));
                 }
                 eventBus.Publish(new TransitEvent("bookings", "booking.confirmed", result.Value.BookingId.ToString(), DateTime.UtcNow));
                 return Results.Created($"/api/v1/bookings/{result.Value.BookingId}", result.Value);
@@ -82,10 +82,15 @@ public static class BookingEndpoints
         })
         .RequireRole("PASSENGER")
         .Produces<AutoAssignBookingResult>(StatusCodes.Status201Created)
+        .Produces<ScheduledRideItem>(StatusCodes.Status202Accepted)
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapGet("/scheduled/mine", async (IScheduledRideStore store, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await store.ListMineAsync(RequirePermissionFilter.Principal(http).Id, ct)))
+            .RequireRole("PASSENGER");
 
         // FR-16: the signed-in passenger requests seats on a future trip.
         group.MapPost("", async (

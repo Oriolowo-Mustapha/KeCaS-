@@ -175,6 +175,19 @@ public static class AuthEndpoints
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status429TooManyRequests);
 
+        group.MapPost("/reset-password/check", async (
+            CheckResetLinkQuery request,
+            ISender sender,
+            HttpContext http,
+            CancellationToken cancellationToken) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var result = await sender.Send(request, cancellationToken);
+            return Results.Ok(new { status = result.Value });
+        })
+        .AllowAnonymous()
+        .RequireRateLimiting("auth-reset");
+
         group.MapPost("/reset-password", async (
             ResetPasswordRequest request,
             ISender sender,

@@ -21,6 +21,7 @@ public sealed record BookingListItem(
     DateTime? TripStartsAtUtc = null,
     DateTime? BoardingDeadlineUtc = null,
     string? DriverName = null,
-    bool? TripIsLive = null);
+    bool? TripIsLive = null,
+    DateTime? PaymentHoldExpiresAtUtc = null);
 
 public sealed record ListBookingsResponse(IReadOnlyList<BookingListItem> Items, int Page, int PageSize, int Total);

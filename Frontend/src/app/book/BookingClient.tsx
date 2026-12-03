@@ -25,10 +25,12 @@ import {
   getPublicStops,
   getVehicleBoard,
   listMyBookings,
+  listScheduledRides,
   listMyPayments,
   simulateBachsComplete,
   submitFeedback,
   type AutoAssignBookingResponse,
+  type ScheduledRideItem,
   type AvailabilityResponse,
   type BachsCheckoutResponse,
   type BookingItem,
@@ -181,6 +183,8 @@ export function BookingClient({
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [bookingBusy, setBookingBusy] = useState(false);
   const [assignedRide, setAssignedRide] = useState<AutoAssignBookingResponse | null>(null);
+  const [scheduledRides, setScheduledRides] = useState<ScheduledRideItem[]>([]);
+  const [scheduleMessage, setScheduleMessage] = useState<string | null>(null);
   const focusAssignedDriver = useCallback((heading: HTMLHeadingElement | null) => {
     heading?.focus();
   }, []);
@@ -195,10 +199,11 @@ export function BookingClient({
 
   const loadBookings = useCallback(async () => {
     setLoadingBookings(true);
-    const [res, payRes] = await Promise.all([listMyBookings(1, 30), listMyPayments()]);
+    const [res, payRes, scheduledRes] = await Promise.all([listMyBookings(1, 30), listMyPayments(), listScheduledRides()]);
     setLoadingBookings(false);
     if (res.ok) setBookings(res.data.items);
     if (payRes.ok) setPayments(payRes.data);
+    if (scheduledRes.ok) setScheduledRides(scheduledRes.data);
   }, []);
 
   const refreshBoard = useCallback(() => {
@@ -226,6 +231,13 @@ export function BookingClient({
     loadBookings();
     refreshBoard();
   }, Boolean(user));
+
+  const hasPendingRide = scheduledRides.some((ride) => ride.status === "PENDING");
+  useEffect(() => {
+    if (!user || !hasPendingRide) return;
+    const timer = setInterval(loadBookings, 30_000);
+    return () => clearInterval(timer);
+  }, [user, hasPendingRide, loadBookings]);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -282,6 +294,11 @@ export function BookingClient({
     setWaitlistAlert(null);
     setBookingBusy(true);
     const scheduledForUtc = computeScheduledIso(timingPreset, customTime);
+    if (timingPreset !== "now" && scheduledForUtc === null) {
+      setBookingError("Choose a valid pickup time.");
+      setBookingBusy(false);
+      return;
+    }
     const matchedDropoff = destinationLocation
       ? publicStops.find(
           (s) =>
@@ -304,7 +321,14 @@ export function BookingClient({
       return;
     }
 
-    setAssignedRide(res.data);
+    if ("bookingId" in res.data) {
+      setAssignedRide(res.data);
+    } else {
+      setScheduleMessage("Scheduled. We’ll look for a driver at your pickup time.");
+      const scheduled = res.data;
+      setScheduledRides((current) => [scheduled, ...current]);
+      setTab("mine");
+    }
     loadBookings();
     refreshBoard();
   }
@@ -453,7 +477,7 @@ export function BookingClient({
           className={`${styles.tabBtn} ${tab === "mine" ? styles.tabBtnActive : ""}`}
           onClick={() => setTab("mine")}
         >
-          My rides ({bookings.length})
+          My rides ({bookings.length + scheduledRides.length})
         </button>
         <button
           type="button"
@@ -504,7 +528,6 @@ export function BookingClient({
                     <h2 tabIndex={-1} ref={focusAssignedDriver}>
                       {assignedRide.driverFirstName ? `Your driver is ${assignedRide.driverFirstName}` : "Driver assigned"}
                     </h2>
-                    <span className={`${styles.badge} ${styles.badgeOk}`}>{assignedRide.rideCode}</span>
                   </div>
                   <p className={styles.pageSub}>
                     Vehicle {assignedRide.vehicleCode} ({assignedRide.vehiclePlate}) ·{" "}
@@ -528,20 +551,6 @@ export function BookingClient({
                       {assignedRide.totalFareKobo !== null
                         ? `Pay ${formatNaira(assignedRide.totalFareKobo)} now`
                         : "Pay with Bachs"}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.btnSecondary}
-                      aria-haspopup="dialog"
-                      onClick={() => {
-                        setRideDocument({
-                          kind: "pass",
-                          driverFirstName: assignedRide.driverFirstName,
-                          ride: { ...assignedRide, partySize: clampedSeats, tripStartsAtUtc: assignedRide.startsAtUtc, tripIsLive: true },
-                        });
-                      }}
-                    >
-                      Open Boarding Pass QR
                     </button>
                     <button
                       type="button"
@@ -724,8 +733,9 @@ export function BookingClient({
                     className={styles.btnPrimary}
                     disabled={!user || bookingBusy}
                   >
-                    {bookingBusy
-                      ? "Assigning driver…"
+                    {timingPreset !== "now"
+                      ? bookingBusy ? "Scheduling…" : "Schedule ride"
+                      : bookingBusy ? "Assigning driver…"
                       : estimatedTotalKobo !== null
                         ? `Confirm ride (${formatNaira(estimatedTotalKobo)})`
                         : "Confirm ride"}
@@ -833,12 +843,37 @@ export function BookingClient({
               </div>
             </div>
           ) : null}
+          {scheduleMessage && tab === "mine" ? <p role="status">{scheduleMessage}</p> : null}
+          {scheduledRides.length > 0 && tab === "mine" ? (
+            <ul aria-label="Scheduled rides">
+              {scheduledRides.map((ride) => (
+                <li key={ride.id}>
+                  {formatDateTime(ride.pickupUtc)} · {ride.vehicleCategory} · {ride.partySize} {ride.partySize === 1 ? "seat" : "seats"}
+                  {ride.destinationLocation ? ` · ${ride.destinationLocation}` : ""}
+                  {" · "}{ride.status === "EXPIRED" ? "Expired · no vehicle available"
+                    : Date.parse(ride.pickupUtc) <= nowMs ? "Waiting for a vehicle" : "Scheduled"}
+                  {ride.status === "EXPIRED" ? (
+                    <button type="button" className={styles.btnSecondary} onClick={() => {
+                      if (ride.vehicleCategory === "KEKE" || ride.vehicleCategory === "CAB" || ride.vehicleCategory === "SHUTTLE") {
+                        setVehicleCategory(ride.vehicleCategory);
+                      }
+                      setPartySize(ride.partySize);
+                      setDestinationLocation(ride.destinationLocation ?? "");
+                      setAssignedRide(null);
+                      setTimingPreset("now");
+                      setTab("book");
+                    }}>Book again</button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {!user ? (
             <div className={styles.empty}>Sign in to view your seat requests.</div>
           ) : loadingBookings ? (
             <TableSkeleton rows={4} cols={6} />
           ) : bookings.length === 0 ? (
-            <div className={styles.empty}>No seat requests yet.</div>
+            scheduledRides.length === 0 ? <div className={styles.empty}>No seat requests yet.</div> : null
           ) : (
             <div className={styles.tableWrap} role="region" aria-label="My seat requests" tabIndex={0}>
               <table className={styles.table}>
@@ -857,10 +892,12 @@ export function BookingClient({
                 <tbody>
                   {bookings.map((b) => {
                     const paid = payments.find(
-                      (p) => p.bookingId === b.id && p.status === "SUCCESSFUL",
+                      (p) => p.bookingId === b.id && p.status === "SUCCESSFUL" && !p.requiresReconciliation,
                     );
+                    const latePayment = payments.some((p) => p.bookingId === b.id && p.requiresReconciliation);
                     const canPay =
-                      !paid && (b.status === "REQUESTED" || b.status === "CONFIRMED");
+                      !paid && !latePayment && (b.status === "REQUESTED" || b.status === "CONFIRMED")
+                      && (!b.paymentHoldExpiresAtUtc || Date.parse(b.paymentHoldExpiresAtUtc) > nowMs);
 
                     return (
                       <tr key={b.id}>
@@ -875,13 +912,15 @@ export function BookingClient({
                               Paid
                             </span>
                           ) : null}
+                          {latePayment ? <span className={styles.badge}>Late payment under review</span> : null}
                         </td>
                         <td className={styles.mono}>
                           {b.vehicleCode
                             ? `${b.vehicleCode}${b.vehiclePlate ? ` · ${b.vehiclePlate}` : ""}`
                             : "—"}
+                          {b.driverName ? <div>{b.driverName}</div> : null}
                         </td>
-                        <td className={styles.mono}>{b.rideCode ?? "—"}</td>
+                        <td className={styles.mono}>{paid ? b.rideCode ?? "—" : "—"}</td>
                         <td className={styles.num}>{b.partySize}</td>
                         <td className={styles.num}>
                           {b.farePerSeatKobo ? formatNaira(b.farePerSeatKobo * b.partySize) : "—"}
@@ -902,7 +941,7 @@ export function BookingClient({
                         </td>
                         <td>
                           <div className={styles.btnRow}>
-                            {b.status === "CONFIRMED" && b.rideCode ? (
+                            {paid && b.status === "CONFIRMED" && b.rideCode && b.tripIsLive !== false ? (
                               <button
                                 type="button"
                                 className={styles.btnSecondary}

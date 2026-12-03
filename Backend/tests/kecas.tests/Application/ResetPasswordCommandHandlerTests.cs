@@ -17,6 +17,7 @@ public sealed class ResetPasswordCommandHandlerTests
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly IAuditWriter _auditWriter = Substitute.For<IAuditWriter>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
+    private readonly IResetLinkStore _links = Substitute.For<IResetLinkStore>();
 
     private ResetPasswordCommandHandler CreateHandler() => new(
         _userRepository,
@@ -25,7 +26,8 @@ public sealed class ResetPasswordCommandHandlerTests
         _resetTokenService,
         _dateTimeProvider,
         _auditWriter,
-        _unitOfWork);
+        _unitOfWork,
+        _links);
 
     [Fact]
     public async Task Handle_ValidToken_ChangesPasswordRevokesSessionsAndAudits()
@@ -60,6 +62,8 @@ public sealed class ResetPasswordCommandHandlerTests
             Arg.Is<string?>(s => s == null),
             Arg.Any<string?>());
         await _unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        _links.Received(1).RecordUse(ResetLinkFingerprint.Create("valid-token"), now);
+        await _unitOfWork.Received(1).CommitTransactionAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -75,5 +79,73 @@ public sealed class ResetPasswordCommandHandlerTests
         Assert.True(result.IsFailure);
         Assert.Equal(ResetPasswordCommandHandler.InvalidResetToken, result.Error);
         await _unitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true, false, "used")]
+    [InlineData(false, false, "invalid")]
+    [InlineData(false, true, "valid")]
+    public async Task CheckResetLink_ClassifiesWithoutConsuming(bool used, bool verified, string status)
+    {
+        var user = User.Create("Ada Lovelace", "ada@example.test", "old-hash").Value;
+        var now = DateTime.UtcNow;
+        _dateTimeProvider.UtcNow.Returns(now);
+        _resetTokenService.TryParseToken("fixture-link", out Arg.Any<Guid>(), out Arg.Any<long>())
+            .Returns(call => { call[1] = user.Id; return true; });
+        _links.WasUsedAsync(ResetLinkFingerprint.Create("fixture-link"), now, Arg.Any<CancellationToken>()).Returns(used);
+        _userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        _resetTokenService.VerifyToken("fixture-link", user.Id, "old-hash", now).Returns(verified);
+
+        var result = await new CheckResetLinkQueryHandler(_userRepository, _resetTokenService, _links, _dateTimeProvider)
+            .Handle(new CheckResetLinkQuery("fixture-link"), CancellationToken.None);
+
+        Assert.Equal(status, result.Value);
+        _links.DidNotReceive().RecordUse(Arg.Any<string>(), Arg.Any<DateTime>());
+    }
+
+    [Fact]
+    public async Task ConcurrentSubmissions_SecondReadsUsedFingerprintAfterLock()
+    {
+        var user = User.Create("Ada Lovelace", "ada@example.test", "old-hash").Value;
+        var now = DateTime.UtcNow;
+        const string link = "fixture-link";
+        var fingerprint = ResetLinkFingerprint.Create(link);
+        var used = false;
+        using var accountLock = new SemaphoreSlim(1);
+        var firstSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dateTimeProvider.UtcNow.Returns(now);
+        _resetTokenService.TryParseToken(link, out Arg.Any<Guid>(), out Arg.Any<long>())
+            .Returns(call => { call[1] = user.Id; return true; });
+        _links.LockUserAsync(user.Id, Arg.Any<CancellationToken>())
+            .Returns(call => accountLock.WaitAsync(call.Arg<CancellationToken>()));
+        _links.WasUsedAsync(fingerprint, now, Arg.Any<CancellationToken>()).Returns(_ => used);
+        _links.When(store => store.RecordUse(fingerprint, now)).Do(_ => used = true);
+        _userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        _resetTokenService.VerifyToken(link, user.Id, "old-hash", now).Returns(true);
+        _passwordHasher.Hash("NewCampusPass2026!").Returns("new-hash");
+        _unitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            firstSave.SetResult();
+            await finishSave.Task;
+            return 1;
+        });
+        _unitOfWork.CommitTransactionAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            accountLock.Release();
+            return Task.CompletedTask;
+        });
+
+        var command = new ResetPasswordCommand(link, "NewCampusPass2026!");
+        var first = CreateHandler().Handle(command, CancellationToken.None);
+        await firstSave.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var second = CreateHandler().Handle(command, CancellationToken.None);
+        Assert.False(second.IsCompleted);
+        finishSave.SetResult();
+
+        Assert.True((await first).IsSuccess);
+        Assert.Equal(ResetPasswordCommandHandler.UsedResetToken, (await second).Error);
+        _links.Received(1).RecordUse(fingerprint, now);
+        await _unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 }

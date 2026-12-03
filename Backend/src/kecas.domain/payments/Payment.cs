@@ -53,6 +53,9 @@ public sealed class Payment : Entity
     public Guid? RecordedBy { get; private set; }
 
     public DateTime RecordedAtUtc { get; private set; }
+    public bool RequiresReconciliation { get; private set; }
+
+    public void FlagForReconciliation() => RequiresReconciliation = true;
 
     public static Result<Payment> Create(
         Guid? bookingId,
@@ -102,6 +105,7 @@ public sealed class Payment : Entity
         }
 
         Status = status;
+        if (status == PaymentStatus.Refunded) RequiresReconciliation = false;
         return Result.Success();
     }
 }

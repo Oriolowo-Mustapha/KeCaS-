@@ -8,6 +8,7 @@ public sealed record PaymentListItem(
     PaymentMethod Method,
     string Status,
     string? Reference,
-    DateTime RecordedAtUtc);
+    DateTime RecordedAtUtc,
+    bool RequiresReconciliation = false);
 
 public sealed record ListPaymentsResponse(IReadOnlyList<PaymentListItem> Items, int Page, int PageSize, int Total);

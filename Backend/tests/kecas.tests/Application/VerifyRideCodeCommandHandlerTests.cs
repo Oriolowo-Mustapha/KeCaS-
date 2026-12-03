@@ -6,6 +6,8 @@ using kecas.domain.fleet;
 using kecas.domain.network;
 using kecas.domain.trips;
 using kecas.domain.users;
+using kecas.domain.payments;
+using kecas.application.abstractions.clock;
 using NSubstitute;
 
 namespace kecas.tests.Application;
@@ -27,7 +29,9 @@ public sealed class VerifyRideCodeCommandHandlerTests
         _driverRepository,
         _userRepository,
         _auditWriter,
-        _unitOfWork);
+        _unitOfWork,
+        Substitute.For<IPaymentRepository>(),
+        Substitute.For<IDateTimeProvider>());
 
     [Fact]
     public async Task Handle_QrPayloadByBookingsManager_MarksBoardedAndReturnsDetails()

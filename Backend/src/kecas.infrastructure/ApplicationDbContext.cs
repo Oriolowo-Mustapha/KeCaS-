@@ -66,6 +66,22 @@ public sealed class ApplicationDbContext(
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+        modelBuilder.Entity<Repositories.UsedResetLink>(entity =>
+        {
+            entity.ToTable("used_reset_links");
+            entity.HasKey(x => x.Fingerprint);
+            entity.Property(x => x.Fingerprint).HasMaxLength(64);
+            entity.HasIndex(x => x.UsedAtUtc);
+        });
+        modelBuilder.Entity<kecas.application.bookings.AutoAssignBooking.ScheduledRide>(entity =>
+        {
+            entity.ToTable("scheduled_rides");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.Expired, x.BookingId, x.PickupUtc, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.PassengerId, x.PickupUtc });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.PassengerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
+        });
         base.OnModelCreating(modelBuilder);
     }
 
