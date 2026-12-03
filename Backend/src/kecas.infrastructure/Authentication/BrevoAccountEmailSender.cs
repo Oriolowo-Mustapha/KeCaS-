@@ -30,7 +30,7 @@ internal sealed class BrevoAccountEmailSender(
         var origin = FrontendOrigin();
         var signIn = $"{origin}/signin";
         var subject = driverWelcome ? "Your KeCaS driver account" : "Reset your KeCaS password";
-        var actionUrl = setupToken is null ? signIn : $"{origin}/reset-password?token={Uri.EscapeDataString(setupToken)}";
+        var actionUrl = setupToken is null ? signIn : $"{origin}/reset-password#token={Uri.EscapeDataString(setupToken)}";
         var actionLabel = setupToken is null ? "Sign in" : driverWelcome ? "Set your password" : "Reset your password";
         var instructions = setupToken is null
             ? "Sign in with your existing password."

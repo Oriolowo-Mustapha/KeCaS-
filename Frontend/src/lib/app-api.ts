@@ -305,8 +305,6 @@ export interface AvailabilityResponse {
 
 export interface ForgotPasswordResponse {
   message: string;
-  devResetToken?: string;
-  devResetUrl?: string;
 }
 
 export interface TripManifestItem {

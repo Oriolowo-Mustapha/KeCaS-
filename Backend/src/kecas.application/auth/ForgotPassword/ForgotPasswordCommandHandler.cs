@@ -30,11 +30,8 @@ internal sealed class ForgotPasswordCommandHandler(
         var user = await userRepository.GetByEmailAsync(emailResult.Value.Value, cancellationToken);
         if (user is null || user.Status != UserStatus.Active)
         {
-            return Result.Success(new ForgotPasswordResponse(GenericMessage, null));
+            return Result.Success(new ForgotPasswordResponse(GenericMessage));
         }
-
-        var now = dateTimeProvider.UtcNow;
-        var token = resetTokenService.GenerateToken(user.Id, user.PasswordHash, now);
 
         auditWriter.Append(
             user.Id,
@@ -48,10 +45,10 @@ internal sealed class ForgotPasswordCommandHandler(
 
         if (emailSender.IsConfigured)
         {
+            var token = resetTokenService.GenerateToken(user.Id, user.PasswordHash, dateTimeProvider.UtcNow);
             await emailSender.SendAsync(user.Email.Value, user.FullName, token, driverWelcome: false, cancellationToken);
-            return Result.Success(new ForgotPasswordResponse(GenericMessage, null));
         }
 
-        return Result.Success(new ForgotPasswordResponse(GenericMessage, token));
+        return Result.Success(new ForgotPasswordResponse(GenericMessage));
     }
 }

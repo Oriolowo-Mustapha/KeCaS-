@@ -9,16 +9,12 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{
-    message: string;
-    devResetUrl?: string;
-    devResetToken?: string;
-  } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    setResult(null);
+    setMessage(null);
     setBusy(true);
     const res = await forgotPassword(email.trim());
     setBusy(false);
@@ -28,11 +24,7 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    setResult({
-      message: res.data.message,
-      devResetUrl: res.data.devResetUrl,
-      devResetToken: res.data.devResetToken,
-    });
+    setMessage(res.data.message);
   }
 
   return (
@@ -41,8 +33,8 @@ export default function ForgotPasswordPage() {
         <Link href="/" className={styles.brand}>KeCaS</Link>
         <h1 className={styles.title}>Reset your password</h1>
         <p className={styles.body}>
-          Enter the email address for your KeCaS account. We&apos;ll issue a single-use
-          reset token valid for 15 minutes.
+          Enter the email address for your KeCaS account to request a password reset link.
+          The link expires in 15 minutes.
         </p>
 
         <form className={styles.form} onSubmit={onSubmit}>
@@ -68,18 +60,9 @@ export default function ForgotPasswordPage() {
             </div>
           ) : null}
 
-          {result ? (
+          {message ? (
             <div className={styles.carried} role="status">
-              <div>
-                <p>{result.message}</p>
-                {result.devResetUrl ? (
-                  <p style={{ marginTop: "0.5rem" }}>
-                    <Link href={result.devResetUrl} className={styles.forgotLink}>
-                      Open password reset page →
-                    </Link>
-                  </p>
-                ) : null}
-              </div>
+              <p>{message}</p>
             </div>
           ) : null}
 
@@ -91,9 +74,6 @@ export default function ForgotPasswordPage() {
         <div className={styles.footerLinks}>
           <Link href="/signin" className={styles.back}>
             Back to sign in
-          </Link>
-          <Link href="/reset-password" className={styles.back}>
-            Have a reset token?
           </Link>
         </div>
       </div>

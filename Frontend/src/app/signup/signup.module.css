@@ -93,7 +93,8 @@
   inline-size: 100%;
 }
 
-.passwordWrap .input {
+.passwordWrap .input,
+.passwordWrap .passwordInput {
   padding-inline-end: 3rem;
 }
 

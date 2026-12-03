@@ -159,24 +159,12 @@ public static class AuthEndpoints
         group.MapPost("/forgot-password", async (
             ForgotPasswordRequest request,
             ISender sender,
-            IHostEnvironment env,
             CancellationToken cancellationToken) =>
         {
             var result = await sender.Send(new ForgotPasswordCommand(request.Email), cancellationToken);
             if (result.IsFailure)
             {
                 return VehicleEndpoints.ErrorToProblem(result.Error);
-            }
-
-            var returnToken = env.IsDevelopment();
-            if (returnToken && !string.IsNullOrEmpty(result.Value.ResetToken))
-            {
-                return Results.Ok(new
-                {
-                    message = result.Value.Message,
-                    devResetToken = result.Value.ResetToken,
-                    devResetUrl = $"/reset-password?token={Uri.EscapeDataString(result.Value.ResetToken)}",
-                });
             }
 
             return Results.Ok(new { message = result.Value.Message });

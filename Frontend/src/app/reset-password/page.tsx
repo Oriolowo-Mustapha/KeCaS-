@@ -1,7 +1,9 @@
-import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ResetPasswordForm } from "./ResetPasswordForm";
 import styles from "../signin/signin.module.css";
+
+export const metadata: Metadata = { referrer: "no-referrer" };
 
 export default function ResetPasswordPage() {
   return (
@@ -13,16 +15,14 @@ export default function ResetPasswordPage() {
           Set a strong password with at least 10 characters, including letters and numbers.
         </p>
 
-        <Suspense fallback={<p className={styles.body}>Loading reset form…</p>}>
-          <ResetPasswordForm />
-        </Suspense>
+        <ResetPasswordForm />
 
         <div className={styles.footerLinks}>
           <Link href="/signin" className={styles.back}>
             Back to sign in
           </Link>
           <Link href="/forgot-password" className={styles.back}>
-            Request a new token
+            Request a new reset link
           </Link>
         </div>
       </div>

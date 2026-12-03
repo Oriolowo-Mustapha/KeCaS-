@@ -6,6 +6,7 @@ import {
   isOperationsStaff,
   isStaffRole,
   postAuthPath,
+  takePasswordResetToken,
   validateSignUpInput,
 } from "../src/lib/auth-validation.ts";
 
@@ -69,4 +70,18 @@ test("dashboardPathFor and role helpers classify staff vs passenger", () => {
   assert.equal(dashboardPathFor(["PASSENGER"]), "/book");
   assert.equal(dashboardPathFor(["DRIVER"]), "/app/driver");
   assert.equal(dashboardPathFor(["MANAGER"]), "/app");
+});
+
+test("password reset fragments keep the token out of the query and are scrubbed after reading", () => {
+  const url = new URL("https://kecas.example/reset-password#token=one%2B%2F%3F");
+  assert.equal(url.search, "");
+  assert.equal(takePasswordResetToken(url), "one+/?");
+  assert.equal(url.href, "https://kecas.example/reset-password");
+  assert.equal(takePasswordResetToken(url), null);
+});
+
+test("legacy reset links still work while all token parameters are scrubbed", () => {
+  const url = new URL("https://kecas.example/reset-password?token=legacy&token=duplicate&lang=en#help");
+  assert.equal(takePasswordResetToken(url), "legacy");
+  assert.equal(url.href, "https://kecas.example/reset-password?lang=en#help");
 });

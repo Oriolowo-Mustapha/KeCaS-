@@ -20,7 +20,7 @@ public sealed class BrevoAccountEmailSenderTests
     {
         var actionUrl = token is null
             ? "https://kecas.example.test/signin"
-            : "https://kecas.example.test/reset-password?token=token%2B%2F%3F";
+            : "https://kecas.example.test/reset-password#token=token%2B%2F%3F";
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(new HttpClient(new EmailHandler(status, subject, linkLabel, actionUrl)));
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

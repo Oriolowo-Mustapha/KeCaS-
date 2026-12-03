@@ -51,6 +51,19 @@ export function evaluatePassword(password: string): PasswordChecks {
   };
 }
 
+export function takePasswordResetToken(url: URL): string | null {
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const token = fragment.get("token") || url.searchParams.get("token");
+  if (fragment.has("token")) {
+    fragment.delete("token");
+    url.hash = fragment.toString();
+  }
+  if (url.searchParams.has("token")) {
+    url.searchParams.delete("token");
+  }
+  return token || null;
+}
+
 export function validateSignUpInput(input: {
   fullName: string;
   email: string;

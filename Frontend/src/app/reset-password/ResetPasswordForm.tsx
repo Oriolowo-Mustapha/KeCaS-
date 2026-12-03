@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { resetPassword } from "@/lib/app-api";
-import { evaluatePassword } from "@/lib/auth-validation";
+import { evaluatePassword, takePasswordResetToken } from "@/lib/auth-validation";
 import styles from "../signin/signin.module.css";
 import signupStyles from "../signup/signup.module.css";
 
@@ -24,8 +23,7 @@ function EyeIcon({ visible }: { visible: boolean }) {
 }
 
 export function ResetPasswordForm() {
-  const searchParams = useSearchParams();
-  const [token, setToken] = useState(searchParams.get("token") ?? "");
+  const [token, setToken] = useState<string | null>();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -34,16 +32,22 @@ export function ResetPasswordForm() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const incomingToken = takePasswordResetToken(url);
+    if (url.href !== window.location.href) {
+      window.history.replaceState(window.history.state, "", url);
+    }
+    queueMicrotask(() => setToken((current) => current ?? incomingToken));
+  }, []);
+
   const checks = evaluatePassword(newPassword);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!token.trim()) {
-      setError("Paste the reset token from your reset link.");
-      return;
-    }
+    if (!token) return;
     if (!checks.valid) {
       setError("Choose a password that meets all requirements below.");
       return;
@@ -54,7 +58,7 @@ export function ResetPasswordForm() {
     }
 
     setBusy(true);
-    const res = await resetPassword(token.trim(), newPassword);
+    const res = await resetPassword(token, newPassword);
     setBusy(false);
 
     if (!res.ok) {
@@ -63,6 +67,7 @@ export function ResetPasswordForm() {
     }
 
     setDone(true);
+    setToken(null);
   }
 
   if (done) {
@@ -80,23 +85,16 @@ export function ResetPasswordForm() {
     );
   }
 
+  if (token === undefined) {
+    return <p className={styles.body} role="status">Loading reset form…</p>;
+  }
+
+  if (!token) {
+    return <p className={styles.error} role="alert">Open the password reset link from your email to continue.</p>;
+  }
+
   return (
     <form className={styles.form} onSubmit={onSubmit}>
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="reset-token">
-          Reset token
-        </label>
-        <input
-          id="reset-token"
-          type="text"
-          required
-          className={styles.input}
-          placeholder="Paste your reset token"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-        />
-      </div>
-
       <div className={styles.field}>
         <label className={styles.label} htmlFor="reset-password">
           New password
