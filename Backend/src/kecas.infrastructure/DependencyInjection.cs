@@ -72,7 +72,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
         services.AddSingleton<IPasswordResetTokenService, HmacPasswordResetTokenService>();
-        services.AddScoped<IAccountEmailSender, ResendAccountEmailSender>();
+        services.AddScoped<IAccountEmailSender, BrevoAccountEmailSender>();
         services.AddSingleton<IDateTimeProvider, DateTimeProvider>();
         services.AddSingleton<ITransitEventBus, InMemoryTransitEventBus>();
         services.AddHttpClient();
