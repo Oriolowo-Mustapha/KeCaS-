@@ -194,6 +194,7 @@ export interface DriverItem {
   licenceExpiry: string;
   status: string;
   name?: string | null;
+  email?: string | null;
 }
 
 export interface ZoneItem {

@@ -21,13 +21,16 @@ public static class DriverEndpoints
 
         group.MapGet("", async (
             ISender sender,
+            HttpContext http,
             int? page,
             int? pageSize,
             Guid? operatorId,
             CancellationToken cancellationToken) =>
         {
+            var actor = RequirePermissionFilter.Principal(http);
+            var includeEmail = actor.Permissions.Contains("users:manage", StringComparer.OrdinalIgnoreCase);
             var result = await sender.Send(
-                new ListDriversQuery(page ?? 1, pageSize ?? 20, operatorId), cancellationToken);
+                new ListDriversQuery(page ?? 1, pageSize ?? 20, operatorId, includeEmail), cancellationToken);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : VehicleEndpoints.ErrorToProblem(result.Error);

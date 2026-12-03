@@ -88,6 +88,7 @@ export default function FleetFaresPage() {
   const canManageVehicles = access.canManageVehicles;
   const canViewDrivers = access.canViewDrivers;
   const canManageDrivers = access.canManageDrivers;
+  const canViewDriverEmails = access.canManageUsers;
   const canProposeFares = access.canProposeFares;
   const canApproveFares = access.canApproveFares;
   const canManageNetwork = access.canManageNetwork;
@@ -611,8 +612,9 @@ export default function FleetFaresPage() {
                     />
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label}>Registered driver (ownership)</label>
+                    <label className={styles.label} htmlFor="vehicle-registered-driver">Registered driver (ownership)</label>
                     <select
+                      id="vehicle-registered-driver"
                       className={styles.select}
                       value={vehDriverId}
                       onChange={(e) => setVehDriverId(e.target.value)}
@@ -620,21 +622,11 @@ export default function FleetFaresPage() {
                       {drivers.length === 0 ? (
                         <option value="">No drivers yet (default union ownership)</option>
                       ) : (
-                        drivers.map((d) => {
-                          const op = operators.find((o) => o.id === d.operatorId);
-                          const ownerLabel = op
-                            ? op.kind === "INDEPENDENT"
-                              ? "Personal"
-                              : op.kind === "UNIVERSITY"
-                                ? "University"
-                                : "Cooperative"
-                            : "Union";
-                          return (
-                            <option key={d.id} value={d.id}>
-                              {d.licenceMasked} · {ownerLabel} ({d.status})
-                            </option>
-                          );
-                        })
+                        drivers.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name ?? "Name unavailable"} · {d.licenceMasked} ({d.status})
+                          </option>
+                        ))
                       )}
                     </select>
                   </div>
@@ -784,21 +776,23 @@ export default function FleetFaresPage() {
             {drivers.length === 0 ? (
               <div className={styles.empty}>No drivers in view.</div>
             ) : (
-              <div className={styles.tableWrap} role="region" aria-label="Scrollable data table" tabIndex={0}>
+              <div className={styles.tableWrap} role="region" aria-label="Driver directory" tabIndex={0}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Driver</th>
-                      <th>Licence (masked)</th>
-                      <th>Expiry</th>
-                      <th>Status</th>
-                      {canManageDrivers ? <th>Actions</th> : null}
+                      <th scope="col">Driver</th>
+                      {canViewDriverEmails ? <th scope="col">Email</th> : null}
+                      <th scope="col">Licence (masked)</th>
+                      <th scope="col">Expiry</th>
+                      <th scope="col">Status</th>
+                      {canManageDrivers ? <th scope="col">Actions</th> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {drivers.map((d) => (
                       <tr key={d.id}>
                         <td>{d.name ?? d.id.slice(0, 8)}</td>
+                        {canViewDriverEmails ? <td>{d.email ?? "Not recorded"}</td> : null}
                         <td className={styles.mono}>{d.licenceMasked}</td>
                         <td className={styles.mono}>{d.licenceExpiry}</td>
                         <td>

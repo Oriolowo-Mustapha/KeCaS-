@@ -1,5 +1,6 @@
 namespace kecas.application.fleet;
 
+using System.Text.Json.Serialization;
 using kecas.domain.common;
 
 /// <summary>Shared response shapes for the fleet module (FR-04/05/06).</summary>
@@ -23,7 +24,8 @@ public sealed record DriverListItem(
     string LicenceMasked,
     DateOnly LicenceExpiry,
     string Status,
-    string? Name = null);
+    string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Email = null);
 
 public sealed record ListDriversResponse(IReadOnlyList<DriverListItem> Items, int Page, int PageSize, int Total);
 

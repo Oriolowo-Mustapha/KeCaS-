@@ -24,7 +24,8 @@ internal sealed class ListDriversQueryHandler(IDriverRepository driverRepository
             var user = driver.UserId is { } id ? users.GetValueOrDefault(id) : null;
             return new DriverListItem(driver.Id, driver.UserId, driver.OperatorId,
                 LicenceMasker.Mask(driver.LicenceNumber), driver.LicenceExpiry, driver.Status.ToString(),
-                driver.Name ?? user?.FullName);
+                driver.Name ?? user?.FullName,
+                query.IncludeEmail ? (driver.ContactEmail ?? user?.Email.Value) : null);
         }).ToList();
 
         return Result.Success(new ListDriversResponse(items, page, pageSize, total));
